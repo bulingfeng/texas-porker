@@ -1,0 +1,31 @@
+{
+  "name": "texas-porker",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k \"npm:api\" \"npm:web\"",
+    "api": "tsx server/main.ts",
+    "web": "npm --prefix frontend run dev",
+    "build": "tsc --noEmit && npm --prefix frontend run build",
+    "test": "tsx --test server/*.test.ts && npm --prefix frontend test",
+    "test:browser": "node tests/browser.mjs",
+    "setup": "npm ci && npm --prefix frontend ci"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.8.0",
+    "@nestjs/core": "^12.8.0",
+    "@nestjs/platform-express": "^12.8.0",
+    "pokersolver": "^2.1.4",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "tsx": "^4.23.17",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "@types/ws": "^8.18.2",
+    "concurrently": "^9.2.5",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3"
+  }
+}

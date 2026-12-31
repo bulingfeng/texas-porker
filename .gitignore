@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+.vite/
+
+data/
+archive/before-sqlite/
+
+# Local workspace, documentation and design previews
+.codex/
+archive/
+*.md
+frontend/workflow/
+frontend/public/design-tokens.html
+frontend/design/guide.html
+.pocketlab/
+.env.*
+*.sqlite*
+*.db*
+*.pem
+*.key

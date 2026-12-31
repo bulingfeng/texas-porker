@@ -1,0 +1,37 @@
+services:
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      SQLITE_PATH: /app/data/poker.sqlite
+    volumes:
+      - sqlite:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      retries: 20
+  rooms:
+    build:
+      context: .
+      target: rooms
+    environment:
+      ROOM_HOST: 0.0.0.0
+      ROOM_ALLOWED_HOSTS: ${ROOM_ALLOWED_HOSTS:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(5181,'127.0.0.1').on('connect',()=>process.exit(0))"]
+      interval: 3s
+      retries: 20
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+      rooms:
+        condition: service_healthy
+volumes:
+  sqlite:

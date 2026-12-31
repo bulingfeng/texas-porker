@@ -1,0 +1,119 @@
+.toolbar .players {
+  position: relative;
+  margin-left: -8px;
+  margin-right: -8px;
+  z-index: 4;
+}
+.players > button {
+  white-space: nowrap;
+}
+.players > button[aria-expanded="true"] {
+  border-color: #9eb9ff;
+  color: var(--color-primary);
+  background: var(--color-surface);
+}
+.players > button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.players .player-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 9px);
+  width: 308px;
+  max-width: 86vw;
+  padding: 0 15px;
+  border-radius: var(--radius-popover);
+  box-shadow: var(--shadow-popover);
+  overflow: hidden;
+}
+.player-heading,
+.player-line,
+.player-tag {
+  display: flex;
+  align-items: center;
+}
+.player-heading {
+  justify-content: space-between;
+  padding: 15px 0 var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-caption);
+}
+.player-heading strong {
+  color: var(--color-text);
+  font-size: var(--font-nav);
+}
+.player-body {
+  max-height: min(350px, 50vh);
+  overflow: auto;
+  padding-block: var(--space-1);
+}
+.player-line {
+  gap: 7px;
+  min-height: 46px;
+}
+.player-line strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #273652;
+}
+.player-line .avatar {
+  width: 31px;
+  height: 31px;
+}
+.player-line > span {
+  white-space: nowrap;
+  font-size: var(--font-caption);
+}
+.player-line .player-tag {
+  gap: 5px;
+  margin-left: auto;
+  font-weight: var(--font-medium);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-tag);
+}
+.player-tag svg:not(.avatar) {
+  width: 15px;
+  height: 15px;
+}
+.player-tag.person {
+  color: var(--player-human);
+  background: var(--player-human-bg);
+}
+.player-tag.robot {
+  color: var(--player-bot);
+  background: var(--player-bot-bg);
+}
+.player-wait {
+  border-top: 1px solid var(--color-border);
+  padding: 10px 0 var(--space-1);
+}
+.toolbar button.manage-players {
+  display: flex;
+  width: 100%;
+  height: 44px;
+  justify-content: flex-start;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  padding: 0;
+  color: var(--color-primary);
+}
+.manage-players svg:last-child {
+  margin-left: auto;
+}
+@media (max-width: 580px) {
+  .toolbar .players {
+    margin-inline: -4px;
+  }
+  .players .player-list {
+    right: -63px;
+    max-width: 82vw;
+  }
+  .players .player-body {
+    max-height: 42vh;
+  }
+  .players .player-line {
+    gap: var(--space-1);
+  }
+}

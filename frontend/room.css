@@ -1,0 +1,120 @@
+.room-tabs,
+.room-link {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin: 10px 0 18px;
+}
+.room-tabs {
+  background: #f3f6fc;
+  border-radius: 10px;
+  padding: var(--space-1);
+}
+.room-tabs button {
+  flex: 1;
+  padding: 9px var(--space-1);
+  white-space: nowrap;
+  font-size: var(--font-label);
+}
+.room-tabs button.selected {
+  background: var(--color-surface);
+  box-shadow: 0 2px 5px #142b581a;
+}
+.room-ui label {
+  display: block;
+  font-weight: var(--font-semibold);
+  margin-bottom: 18px;
+}
+.room-ui input {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid #d9e2ee;
+  font-weight: 400;
+  cursor: text;
+}
+.room-ui label input {
+  margin-top: var(--space-2);
+}
+.room-link button,
+.toolbar .invite {
+  color: var(--color-primary);
+}
+.room-ui .leave {
+  margin: 10px auto 0;
+  color: #c63e4e;
+}
+.room-ui [role="alert"] {
+  color: var(--color-error);
+}
+.room-ui .option b,
+.plate b strong {
+  max-width: 7em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.game .toolbar .invite {
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+.online-error {
+  background: #fff3dc;
+  text-align: center;
+  padding: var(--space-2);
+  color: #994511;
+  cursor: pointer;
+}
+.seat .plate b .human {
+  background: var(--player-human-bg);
+  color: var(--player-human);
+}
+.arena button.seat {
+  background: #f6fbffed;
+  color: #345071;
+  border: 1px dashed #a0b5d6;
+  box-shadow: 0 3px 10px #0f244528;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .game .toolbar {
+    gap: 11px;
+    padding-inline: var(--space-3);
+  }
+  .toolbar .blind {
+    display: none;
+  }
+}
+@media (max-width: 580px) {
+  .toolbar .invite span,
+  .game .toolbar button svg:last-child:not(:first-child) {
+    display: none;
+  }
+  .game .toolbar b {
+    font-size: var(--font-caption);
+  }
+  .game .toolbar button {
+    padding: 5px;
+  }
+  .plate b strong {
+    max-width: 5em;
+  }
+}
+.turn-alert {
+  margin: 10px auto 0;
+  background: #e2edff;
+  color: var(--color-primary);
+}
+.game .arena button.seat {
+  flex-direction: row;
+}
+.game .arena button.seat:active {
+  transform: translate(-50%, -50%) scale(0.97);
+}
+@media (max-width: 550px) {
+  .game .arena button.seat {
+    font-size: var(--font-caption);
+    gap: var(--space-1);
+  }
+}

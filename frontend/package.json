@@ -1,0 +1,26 @@
+{
+  "name": "ui-design",
+  "version": "0.1.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node design/build.js --check && node --test",
+    "dev": "npm run build && node dev.js",
+    "build": "vite build",
+    "rooms": "node server.js",
+    "tokens": "node design/build.js",
+    "prebuild": "npm run tokens",
+    "workflow": "node workflow/status.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "lucide-react": "^0.545.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^7.3.8",
+    "ws": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz"
+  }
+}
