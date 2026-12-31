@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && npm --prefix frontend run build",
     "test": "tsx --test server/*.test.ts && npm --prefix frontend test",
     "test:browser": "node tests/browser.mjs",
-    "setup": "npm ci && npm --prefix frontend ci"
+    "setup": "npm ci && npm --prefix frontend ci",
+    "test:accounts": "npm --prefix frontend run build && node tests/accounts.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.8.0",

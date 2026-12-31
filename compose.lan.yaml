@@ -1,0 +1,8 @@
+# Publish the player endpoint only, on the selected LAN interface.
+services:
+  rooms:
+    environment:
+      ROOM_PUBLIC_URL: http://${LAN_IP:?set LAN_IP}:8080
+  web:
+    ports:
+      - "${LAN_IP:?set LAN_IP}:8080:81"

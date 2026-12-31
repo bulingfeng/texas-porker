@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PocketLab · 管理后台</title>
+    <link rel="stylesheet" href="/admin/admin.css" />
+    <script defer src="/admin/admin.js"></script>
+  </head>
+  <body>
+    <template id="brand"><span class="logo">♠</span>PocketLab</template>
+    <section id="login" hidden>
+      <form id="auth">
+        <div class="brand"></div>
+        <h1>登录管理后台</h1>
+        <label
+          >管理密码<input
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            placeholder="输入管理密码"
+            required
+        /></label>
+        <p class="error" role="alert"></p>
+        <button class="primary">登录</button>
+        <a href="/">返回玩家端 ↗</a>
+      </form>
+    </section>
+    <div id="app" hidden>
+      <aside>
+        <div class="brand"></div>
+        <small>管理后台</small>
+        <nav>
+          <a href="#users" data-icon="users">用户管理</a>
+          <a href="#invites" data-icon="ticket">邀请用户</a>
+          <a href="#model" data-icon="model">模型设置</a>
+        </nav>
+        <button id="logout" data-icon="logout">退出登录</button>
+      </aside>
+      <main>
+        <header>
+          <span id="crumb"></span
+          ><a href="/" target="_blank" rel="noopener" data-icon="open"
+            >打开玩家端</a
+          >
+        </header>
+        <section id="users">
+          <div class="title">
+            <h1>用户管理</h1>
+          </div>
+          <div class="stats">
+            <article>
+              <i data-icon="users"></i>全部用户<strong></strong>
+            </article>
+            <article><i data-icon="check"></i>正常<strong></strong></article>
+
+            <article><i data-icon="ban"></i>已禁玩<strong></strong></article>
+          </div>
+          <div class="panel">
+            <div class="tools">
+              <h2>已注册用户</h2>
+              <div class="search" data-icon="search">
+                <input
+                  id="query"
+                  type="search"
+                  placeholder="搜索用户昵称"
+                  aria-label="搜索用户昵称"
+                />
+              </div>
+              <select id="filter" aria-label="用户状态">
+                <option value="">全部状态</option>
+                <option value="active">正常</option>
+
+                <option value="banned">已禁玩</option>
+              </select>
+              <button
+                id="refresh"
+                title="刷新列表"
+                aria-label="刷新列表"
+                data-icon="refresh"
+              ></button>
+            </div>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>用户</th>
+
+                    <th>状态</th>
+                    <th>注册时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div id="empty" class="empty" hidden>
+              <i data-icon="users"></i>
+              <h2></h2>
+              <p></p>
+            </div>
+            <footer></footer>
+          </div>
+        </section>
+        <section id="invites" hidden>
+          <div class="title">
+            <h1>邀请用户</h1>
+            <button id="new" class="primary" data-icon="plus">
+              生成邀请码
+            </button>
+          </div>
+          <div class="hint" data-icon="ticket">
+            每个邀请码仅供一人使用。玩家填写昵称完成注册后，才会出现在用户管理中。
+          </div>
+          <div class="panel">
+            <div class="tools">
+              <h2>邀请记录</h2>
+              <div class="search" data-icon="search">
+                <input
+                  id="inviteQuery"
+                  type="search"
+                  placeholder="搜索邀请码或昵称"
+                  aria-label="搜索邀请码或昵称"
+                />
+              </div>
+              <select id="inviteFilter" aria-label="邀请状态">
+                <option value="">全部状态</option>
+                <option value="pending">待使用</option>
+                <option value="used">已注册</option>
+                <option value="disabled">已失效</option>
+              </select>
+              <button
+                id="inviteRefresh"
+                title="刷新邀请记录"
+                aria-label="刷新邀请记录"
+                data-icon="refresh"
+              ></button>
+            </div>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>邀请码</th>
+                    <th>状态</th>
+                    <th>注册用户</th>
+                    <th>生成时间</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="empty" hidden>
+              <i data-icon="ticket"></i>
+              <h2></h2>
+              <p></p>
+            </div>
+            <footer></footer>
+          </div>
+        </section>
+        <section id="model" hidden>
+          <div class="title"><h1>模型设置</h1></div>
+          <form class="panel" id="settings">
+            <h2 data-icon="model">模型 API</h2>
+            <p>
+              可配置 DeepSeek
+              等服务。保存配置不会调用模型，牌桌教练仍使用本地逻辑。
+            </p>
+            <label
+              >API 地址<input
+                name="url"
+                required
+                type="url"
+                placeholder="https://api.deepseek.com"
+            /></label>
+            <label
+              >模型名称<input
+                name="model"
+                required
+                placeholder="填写服务商提供的模型 ID"
+            /></label>
+            <label
+              >API Key<input
+                name="key"
+                type="password"
+                autocomplete="new-password"
+            /></label>
+            <p class="error" role="alert"></p>
+            <button class="primary">保存配置</button>
+          </form>
+        </section>
+      </main>
+    </div>
+    <dialog>
+      <form id="action">
+        <h2></h2>
+        <p></p>
+        <output hidden></output>
+        <p class="error" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="cancel">取消</button
+          ><button class="primary" id="confirm"></button>
+        </div>
+      </form>
+    </dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>

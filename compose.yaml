@@ -17,7 +17,10 @@ services:
       target: rooms
     environment:
       ROOM_HOST: 0.0.0.0
+      POCKETLAB_DATA: /app/data
       ROOM_ALLOWED_HOSTS: ${ROOM_ALLOWED_HOSTS:-}
+    volumes:
+      - accounts:/app/data
     healthcheck:
       test: ["CMD", "node", "-e", "require('net').connect(5181,'127.0.0.1').on('connect',()=>process.exit(0))"]
       interval: 3s
@@ -27,7 +30,7 @@ services:
       context: .
       target: web
     ports:
-      - "${WEB_BIND:-127.0.0.1}:8080:80"
+      - "127.0.0.1:8080:80"
     depends_on:
       api:
         condition: service_healthy
@@ -35,3 +38,4 @@ services:
         condition: service_healthy
 volumes:
   sqlite:
+  accounts:

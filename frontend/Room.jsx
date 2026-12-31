@@ -26,7 +26,10 @@ export function useRoom(onEnter, onExit) {
     const ws = new WebSocket(protocol + "//" + location.host + "/table");
     socket.current = ws;
     let entered = false;
-    ws.onopen = () => ws.send(JSON.stringify(request));
+    ws.onopen = () => {
+      ws.send(JSON.stringify(request));
+      ws.onopen = null;
+    };
     ws.onmessage = (event) => {
       if (socket.current !== ws) return;
       const data = JSON.parse(event.data);
@@ -65,9 +68,11 @@ export function useRoom(onEnter, onExit) {
   return { room, enter, leave, error, busy, send, setError };
 }
 export function Join({ live, profile }) {
-  const [mode, setMode] = useState(invite ? "join" : "create"),
+  const roomCode = new URLSearchParams(location.search).get("room");
+  const [mode, setMode] = useState(roomCode ? "join" : "create"),
     [level, setLevel] = useState(null),
-    [code, setCode] = useState(invite || ""),
+    [password, setPassword] = useState(""),
+    [code, setCode] = useState(roomCode || ""),
     [name, setName] = useState(profile.name);
   return (
     <div className="room-ui">
@@ -76,6 +81,7 @@ export function Join({ live, profile }) {
           <button
             key={s}
             onClick={() => {
+              if (s !== mode) setPassword("");
               setMode(s);
               live.setError("");
             }}
@@ -122,9 +128,21 @@ export function Join({ live, profile }) {
               onChange={(e) => setCode(e.target.value)}
             />
           </label>
-          <p>正在进行的牌局会在下一手为你安排座位。</p>
+          <p>牌局进行中会自动接手可行动的 AI 手牌和筹码，无可用座位时下一手入座。</p>
         </>
       )}
+      <label>
+        房间密码
+        <input
+          aria-label="房间密码"
+          type="password"
+          autoComplete="off"
+          maxLength={64}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={mode === "create" ? "留空则不设密码" : "无密码房间可留空"}
+        />
+      </label>
       {live.error && <p role="alert">{live.error}</p>}
       <button
         className="primary"
@@ -134,6 +152,7 @@ export function Join({ live, profile }) {
         onClick={() =>
           live.enter({
             cmd: mode,
+            password,
             level,
             profile: { name: name.trim(), avatar: profile.avatar },
             code: code.trim().split("room=").pop().toLowerCase(),

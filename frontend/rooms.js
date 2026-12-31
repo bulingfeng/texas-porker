@@ -1,12 +1,30 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { start, act, bot, pot, type } from "./game.js";
 
 const assert = (condition, message) => {
   if (!condition) throw Error(message);
 };
+function createLock(password) {
+  if (password == null || password === "") return null;
+  assert(typeof password === "string" && password.length <= 64, "房间密码最多 64 个字符");
+  assert(password.trim(), "房间密码不能全为空格");
+  const salt = randomBytes(16);
+  const hash = scryptSync(password, salt, 32);
+  return { salt, hash };
+}
+function verifyPassword(lock, password) {
+  if (!lock) return;
+  assert(password, "请输入房间密码");
+  assert(
+    typeof password === "string" &&
+      password.length <= 64 &&
+      timingSafeEqual(lock.hash, scryptSync(password, lock.salt, 32)),
+    "房间密码错误，请重试",
+  );
+}
 function identity(profile, room) {
   const name =
-    String(profile?.name || "玩家")
+    (typeof profile?.name === "string" ? profile.name : "玩家")
       .trim()
       .slice(0, 12) || "玩家";
   const value = profile?.avatar;
@@ -22,6 +40,32 @@ function identity(profile, room) {
   while (room.members.some((m) => m.name === label))
     label = name + " (" + n++ + ")";
   return { name: label, avatar };
+}
+
+// A missing seat belongs to a bot. A null seat is a disconnected human
+// under bot management and must never be handed to another player.
+function takeSeat(r, member) {
+  const g = r.game;
+  if (!g || g.result || r.dealt.has(member.sessionId)) return;
+  const eligible = (i) =>
+    r.seats[i] === undefined && g.p[i].level != null && !g.p[i].out && g.p[i].money > 0;
+  const seat = eligible(g.turn) ? g.turn : g.p.findIndex((_, i) => eligible(i));
+  if (seat < 0) return;
+  const player = g.p[seat];
+  for (const log of g.logs) {
+    if (log.i === seat) log.aiName = player.label;
+  }
+  player.label = member.name;
+  r.seats[seat] = member;
+  r.stats[seat] = {};
+  r.dealt.add(member.sessionId);
+}
+
+function advance(r, amount) {
+  const g = (r.game = act(r.game, amount));
+  if (!g.result) return;
+  g.result = g.result.replace(/座位([1-6])(?= \+)/g, (_, n) => g.p[+n - 1].label);
+  g.logs.at(-1).a = g.result;
 }
 
 export function createRooms(inviteBase) {
@@ -84,13 +128,15 @@ export function createRooms(inviteBase) {
     const g = r.game;
     if (!g || g.result || r.paused || r.members.includes(r.seats[g.turn]))
       return;
+    const version = r.version;
     r.timer = setTimeout(() => {
-      r.game = act(g, bot(g));
+      if (!r.members.length || version !== r.version || r.seats[g.turn]) return;
+      advance(r, bot(g));
       update(r);
     }, 780);
     r.timer.unref?.();
   }
-  function connect(send) {
+  function connect(send, sessionId = Symbol()) {
     let r, m;
     function leave() {
       if (!r) return;
@@ -115,6 +161,7 @@ export function createRooms(inviteBase) {
           const code = randomBytes(6).toString("hex");
           r = {
             code,
+            lock: createLock(msg.password),
             level: [0, 1, 2].includes(level) ? level : null,
             version: 0,
             members: [],
@@ -124,11 +171,14 @@ export function createRooms(inviteBase) {
         } else {
           const target = rooms.get(msg.code);
           assert(target, "房间不存在或已关闭");
+          verifyPassword(target.lock, msg.password);
+          assert(!target.members.some((w) => w.sessionId === sessionId), "你已在此房间");
           assert(target.members.length < 6, "房间已满");
           r = target;
         }
-        m = { ...identity(profile, r), send };
+        m = { ...identity(profile, r), send, sessionId };
         r.members.push(m);
+        takeSeat(r, m);
       } else if (cmd === "start") {
         assert(m === r.members[0], "仅房主可以发牌");
         assert(!r.game || r.game.result, "当前牌局还未结束");
@@ -137,6 +187,7 @@ export function createRooms(inviteBase) {
           "等待至少一位朋友加入",
         );
         r.seats = r.members.slice();
+        r.dealt = new Set(r.members.map((w) => w.sessionId));
         r.stats = r.seats.map(() => ({}));
         const seats = Array.from({ length: 5 }, (_, i) =>
           r.seats[i + 1] ? 1 : r.level,
@@ -187,15 +238,7 @@ export function createRooms(inviteBase) {
           !type([...p.cards, ...g.board])
         )
           s.chase = true;
-        r.game = act(g, a);
-        if (r.game.result) {
-          const h = r.game;
-          h.result = h.result.replace(
-            /座位([1-6])(?= \+)/g,
-            (_, n) => h.p[+n - 1].label,
-          );
-          h.logs.at(-1).a = h.result;
-        }
+        advance(r, a);
       } else throw Error("不支持的操作");
       update(r);
     }

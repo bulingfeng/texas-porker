@@ -103,3 +103,15 @@ test("AC-04 / AC-05 a leaver becomes a bot, the waiting player sits next hand", 
     assert.deepEqual([next.humans, next.bots], [2, 0]);
   }
 });
+
+test("REQ-008 AC-06 both existing and incoming players see the transferred seat", t => {
+  const { a, b, join } = table(t, 0);
+  const c = join();
+  for (const viewer of [a, b, c]) {
+    const { seated, humans, bots, waiting } = viewer.list();
+    assert.deepEqual([humans, bots], [3, 3]);
+    assert.deepEqual(waiting, []);
+    assert.deepEqual(seated.filter(p => p.human).map(p => p.name).sort(), ["A", "B", "C"]);
+    assert.equal(seated.find(p => p.name === "C").me, viewer === c);
+  }
+});

@@ -96,9 +96,10 @@ const examples = [
   ["一对", "Ks Kh Qd 9s 6c", "一组对子，另三张不同。"],
   ["高牌", "As Qh 9c 5s 3d", "以上牌型都没有，从最大的一张开始比。"],
 ];
-const key = "pocketCourseV1";
+
 const split = (s) => (s ? s.split(" ") : []);
-export default function Course({ Cards, play }) {
+export default function Course({ Cards, play, user }) {
+  const key = "pocketCourseV1:" + user.id;
   const [passed, setPassed] = useState(() =>
     JSON.parse(localStorage.getItem(key) || "[]"),
   );

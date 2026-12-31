@@ -1,4 +1,5 @@
 import React, { useState as state, useEffect as effect, useRef } from "react";
+import Access from "./Access.jsx";
 import { createRoot } from "react-dom/client";
 import {
   Spade,
@@ -188,7 +189,7 @@ function Log({ g, profile }) {
   }, [g]);
   return (
     <div className="log" ref={ref}>
-      {g.logs.map(({ r, cards, i, a, b }, k) =>
+      {g.logs.map(({ r, cards, i, a, b, aiName }, k) =>
         r != null ? (
           <div className="stage" key={k}>
             {rounds[r]}{" "}
@@ -201,9 +202,9 @@ function Log({ g, profile }) {
             {g.online ? a : displayResult(a, profile)}
           </div>
         ) : (
-          <div key={k} className={"row " + (!i ? "mine" : "")}>
+          <div key={k} className={"row " + (!i && !aiName ? "mine" : "")}>
             <Avatar i={g.online ? g.p[i].avatar : i || profile.avatar} />
-            <b>{g.online ? g.p[i].name : i ? names[i] : profile.name}</b>
+            <b>{g.online ? aiName || g.p[i].name : i ? names[i] : profile.name}</b>
             <span className={a === "弃牌" ? "muted" : ""}>{a}</span>
             <strong>{b ? fmt(b) : ""}</strong>
           </div>
@@ -245,10 +246,11 @@ function advice(g) {
   );
 }
 import { Join, Lobby, useRoom, invite } from "./Room";
-function App() {
-  const [profile, setProfile] = state(loadProfile);
-  const editProfile = () => M("编辑个人资料");
-  let [history, H] = state(() => JSON.parse(localStorage.pocketHands || "[]")),
+function App({ user, leave }) {
+  const handsKey = "pocketHands:" + user.id;
+  const [profile, setProfile] = state(() => loadProfile(user));
+  const editProfile = () => M(user.guest ? "房间成员" : "编辑个人资料");
+  let [history, H] = state(() => JSON.parse(localStorage[handsKey] || "[]")),
     [config, C] = state([1, 1, 1, 1, 1]),
     [localGame, G] = state(() =>
       start((history[0]?.id || 0) + 1, config, true),
@@ -279,6 +281,7 @@ function App() {
   const togglePause = () => (room ? send("pause") : U(!paused));
   const saved = useRef("");
   effect(() => {
+    if (user.guest) return;
     if (!room?.game) {
       saved.current = "";
       return;
@@ -286,7 +289,7 @@ function App() {
     const key = room.code + ":" + g.id;
     if (!g.result || saved.current === key) return;
     saved.current = key;
-    const prior = JSON.parse(localStorage.pocketHands || "[]");
+    const prior = JSON.parse(localStorage[handsKey] || "[]");
     const h = [
       {
         ...g,
@@ -296,7 +299,7 @@ function App() {
       },
       ...prior,
     ];
-    localStorage.pocketHands = JSON.stringify(h);
+    localStorage[handsKey] = JSON.stringify(h);
     H(h);
   }, [room]);
   effect(() => {
@@ -328,7 +331,7 @@ function App() {
     G(n);
     A(null);
     if (n.result) {
-      const current = JSON.parse(localStorage.pocketHands || "[]");
+      const current = JSON.parse(localStorage[handsKey] || "[]");
       let h = [
         {
           ...n,
@@ -338,12 +341,12 @@ function App() {
         },
         ...current,
       ];
-      localStorage.pocketHands = JSON.stringify(h);
+      localStorage[handsKey] = JSON.stringify(h);
       H(h);
     }
   }
   effect(() => {
-    if (!room && !done && !my && !modal && !page && !paused) {
+    if (!user.guest && !room && !done && !my && !modal && !page && !paused) {
       let timer = setTimeout(() => move(bot(g)), p.out ? 270 : 850);
       return () => clearTimeout(timer);
     }
@@ -371,6 +374,18 @@ function App() {
           (100 * played.filter((h) => h.stats[k]).length) / played.length,
         ) + "%"
       : "—";
+  if (user.guest && !room) {
+    return (
+      <div className="gate">
+        <section className="dialog guest-room">
+          <h3>好友房间<div className="spacer" />
+            <button onClick={leave}>返回登录</button>
+          </h3>
+          <Join live={live} profile={profile} />
+        </section>
+      </div>
+    );
+  }
   return (
     <>
       <header>
@@ -381,7 +396,7 @@ function App() {
             </span>
             PocketLab <small className="release">v{version}</small>
           </div>
-          {["牌桌", "牌局记录", "数据分析", "课程教学"].map((s, i) => {
+          {(user.guest ? ["牌桌"] : ["牌桌", "牌局记录", "数据分析", "课程教学"]).map((s, i) => {
             let Icon = [Layers, History, ChartNoAxesCombined, GraduationCap][i];
             return (
               <button
@@ -400,12 +415,12 @@ function App() {
           </button>
           <button
             className="profile"
-            onClick={editProfile}
+            onClick={user.guest ? () => M("房间成员") : editProfile}
             aria-label="编辑个人资料"
             title={profile.bio || "编辑个人资料"}
           >
             <Avatar i={profile.avatar} />
-            <span>{profile.name}</span>
+            <span>{user.guest ? room.members.find(m => m.me)?.name : profile.name}</span>
             <ChevronDown />
           </button>
         </nav>
@@ -727,16 +742,16 @@ function App() {
                 AI 教练
               </h3>
               <p>{advice(g)}</p>
-              <button onClick={() => P(2)}>
+              {!user.guest && <button onClick={() => P(2)}>
                 查看数据分析 <ChevronRight />
-              </button>
+              </button>}
             </div>
           </aside>
         </main>
       ) : (
         <article>
           {page === 3 ? (
-            <Course Cards={Cards} play={() => P(0)} />
+            <Course user={user} Cards={Cards} play={() => P(0)} />
           ) : page === 1 ? (
             <Records history={history} show={show} Cards={Cards} />
           ) : (
@@ -817,6 +832,8 @@ function App() {
               <Join live={live} profile={profile} />
             ) : modal === "编辑个人资料" ? (
               <Profile
+                user={user}
+                leave={leave}
                 profile={profile}
                 Avatar={Avatar}
                 onSave={setProfile}
@@ -877,4 +894,4 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(<Access App={App} />);

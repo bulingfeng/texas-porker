@@ -20,7 +20,7 @@ export function decisions(hand) {
     bets = [],
     active = 1 + hand.p.slice(1).filter((p) => p.level != null).length;
   const choices = [];
-  for (const { i, a, b = 0, r, cards } of hand.logs) {
+  for (const { i, a, b = 0, r, cards, aiName } of hand.logs) {
     if (r != null) {
       street = r;
       board = cards || [];
@@ -29,7 +29,7 @@ export function decisions(hand) {
     }
     const due = Math.min(2000 - spent, Math.max(...bets) - bets[0]);
     if (i === 0) {
-      if (!["小盲", "大盲"].includes(a) && !(hand.demo && street === 0)) {
+      if (!aiName && !["小盲", "大盲"].includes(a) && !(hand.demo && street === 0)) {
         const action = a === "全下" ? (b > due ? "加注" : "跟注") : a;
         choices.push({
           street,

@@ -1,18 +1,24 @@
 import React, { useState, useRef } from "react";
 import { Camera, Check } from "lucide-react";
 
-const storageKey = "pocketProfile";
-export function loadProfile() {
+export function loadProfile(user) {
   return (
-    JSON.parse(localStorage.getItem(storageKey) || "null") ?? {
-      name: "玩家 01",
+    JSON.parse(localStorage.getItem("pocketProfile:" + user.id) || "null") ?? {
+      name: user.name,
       bio: "",
       avatar: 0,
     }
   );
 }
 
-export default function Profile({ profile, Avatar, onSave, close }) {
+export default function Profile({
+  user,
+  leave,
+  profile,
+  Avatar,
+  onSave,
+  close,
+}) {
   const [draft, setDraft] = useState(profile);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,7 +68,7 @@ export default function Profile({ profile, Avatar, onSave, close }) {
     const next = { ...draft, name: draft.name.trim(), bio: draft.bio.trim() };
     if (!next.name) return setError("请输入昵称。");
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      localStorage.setItem("pocketProfile:" + user.id, JSON.stringify(next));
     } catch {
       return setError("浏览器存储空间不足，资料未保存。");
     }
@@ -127,6 +133,9 @@ export default function Profile({ profile, Avatar, onSave, close }) {
       </label>
       {error && <div role="alert">{error}</div>}
       <div className="savebar">
+        <button type="button" onClick={leave} style={{ marginRight: "auto" }}>
+          退出登录
+        </button>
         <button type="button" onClick={close}>
           取消
         </button>

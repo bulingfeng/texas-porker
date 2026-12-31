@@ -1,0 +1,64 @@
+.gate {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 20px;
+  background:
+    radial-gradient(ellipse at top, #e2edff, transparent 68%),
+    var(--color-canvas);
+}
+.gate form {
+  width: min(100%, 410px);
+  padding: clamp(24px, 5vw, 40px);
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: 24px;
+  box-shadow: 0 20px 60px #243b7310;
+}
+.gate h1 {
+  margin: 36px 0 8px;
+  font-size: 26px;
+}
+.gate p {
+  color: var(--color-muted);
+  margin: 0 0 28px;
+}
+.gate label {
+  font-weight: 600;
+}
+.gate input {
+  display: block;
+  width: 100%;
+  cursor: text;
+  padding: 14px;
+  margin: 10px 0;
+  font-size: 16px;
+  letter-spacing: 1px;
+  font-weight: 400;
+  border: 1px solid #ced8ea;
+  border-radius: 10px;
+  outline-color: var(--color-primary);
+}
+.gate [role="alert"] {
+  color: var(--color-error);
+}
+.gate button.primary {
+  width: 100%;
+  margin-top: 20px;
+  height: 48px;
+  background: var(--color-primary);
+  color: white;
+}
+.gate .guest-entry {
+  margin: 14px auto 0;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.gate .guest-room {
+  width: min(100%, 480px);
+  max-height: none;
+}
+.guest-room h3 button {
+  font-size: 14px;
+  color: var(--color-primary);
+}
