@@ -12,6 +12,8 @@ archive/before-sqlite/
 .codex/
 archive/
 *.md
+!/README.md
+!/README.zh-CN.md
 frontend/workflow/
 frontend/public/design-tokens.html
 frontend/design/guide.html
