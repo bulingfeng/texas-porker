@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { WebSocket } from "ws";
 
 test(
-  "REQ-003 / REQ-005 旧码迁移、邀请注册、管理权限、邀请码、模型、禁玩与删除",
+  "REQ-027 注册、模型、重置、禁玩、会话和访客权限",
   { timeout: 15000 },
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "pocketlab-"));
@@ -47,7 +47,7 @@ test(
         body: JSON.stringify(body),
       });
       const result = await res.json();
-      assert.equal(res.status, status, path + " " + JSON.stringify(result));
+      assert.equal(res.status, status, path);
       return {
         ...result,
         cookie: res.headers.get("set-cookie")?.split(";")[0],
@@ -69,55 +69,102 @@ test(
       model: "next",
       hasKey: true,
     });
-    for (const code of ["", "wrong"]) await call("enter", { code }, "", 403);
+    await call("enter", { code: "OLD1" }, "", 404);
+    await manage("state");
     const old = await manage("state");
     assert.deepEqual(
       old.users.map((u) => u.id),
       ["id1", "id3"],
     );
-    assert.deepEqual(
-      old.invites.map((i) => i.status),
-      ["pending", "used", "disabled", "used"],
+    const reset = await manage("password", { id: "id1" });
+    assert.match(reset.password, /^\d{6}$/);
+    assert.equal(
+      (await call("login", { name: "旧用户1", password: reset.password })).id,
+      "id1",
     );
-    assert.equal((await call("enter", { code: "OLD1" })).id, "id1");
-    for (const code of ["OLD2", "OLD3", "wrong", ""])
-      await call("enter", { code, name: "绕过" }, "", 403);
-    const { code } = await manage("invite", {});
-    assert.equal((await call("enter", { code })).needsRegistration, true);
-    await call("enter", { code, name: "  " }, "", 400);
-    const pending = await manage("state");
-    assert.deepEqual(pending.users, old.users);
-    assert.equal(pending.invites[0].status, "pending");
-    assert.equal(pending.invites[0].name, "");
-    const { id, cookie: a } = await call("enter", { code, name: "测试用户" });
-    await call("enter", { code, name: "重复注册" }, "", 409);
-    assert.equal((await call("enter", { code })).id, id);
-    const registered = await manage("state");
-    assert.equal(registered.users.length, 3);
-    assert.equal(registered.invites[0].status, "used");
-    assert.equal(registered.invites[0].name, "测试用户");
+    const info = { name: "Alice", password: " synthetic " };
+    for (const name of ["", "abc123", "a ", "超", "abcdefghijklmn"])
+      await call("register", { ...info, name }, "", 400);
+    await call("register", { ...info, password: "  " }, "", 400);
+    const { id, cookie: a } = await call("register", info);
+    await call("register", info, "", 409);
+    const b = (await call("register", { ...info, name: "alice" })).cookie;
     await call("admin/state", undefined, a, 401);
-    const b = (await call("enter", { code: "OLD0", name: "旧邀请" })).cookie;
-    const socket = new WebSocket(origin.replace("http", "ws") + "/table", {
-      origin,
-      headers: { cookie: a },
-    });
-    await once(socket, "open");
+    assert.deepEqual(Object.keys((await manage("state")).users[0]).sort(), [
+      "createdAt",
+      "id",
+      "joinedAt",
+      "name",
+      "status",
+    ]);
+    assert.equal((await call("model-status", undefined, a)).configured, true);
+    const connect = async (cookie) => {
+      const socket = new WebSocket(origin.replace("http", "ws") + "/table", {
+        origin,
+        headers: { cookie },
+      });
+      await once(socket, "open");
+      return socket;
+    };
+    const guest = (await call("guest", {})).cookie;
+    const visitor = await connect(guest);
+    visitor.send(JSON.stringify({ cmd: "create", profile: { name: "Guest" } }));
+    assert.match(JSON.parse((await once(visitor, "message"))[0]).error, /登录/);
+    visitor.close();
+    const socket = await connect(a);
     const closed = once(socket, "close");
-    await manage("ban", { id, banned: true });
+    const next = await manage("password", { id });
     await closed;
     await call("me", undefined, a, 401);
-    await call("me", undefined, b);
-    await call("enter", { code }, "", 403);
-    await call("enter", { code, name: "绕过禁玩" }, "", 403);
-    await manage("ban", { id, banned: false });
-    const c = (await call("enter", { code })).cookie;
-    await manage("delete", { id });
+    await call("login", info, "", 401);
+    info.password = next.password;
+    const c = (await call("login", info)).cookie;
+    await manage("ban", { id, banned: true });
     await call("me", undefined, c, 401);
-    await call("enter", { code }, "", 403);
-    await call("enter", { code, name: "绕过删除" }, "", 403);
-    const final = await manage("state");
-    assert.equal(final.users.length, 3);
-    assert.equal(final.invites[0].status, "disabled");
+    await call("me", undefined, b);
+    await call("login", info, "", 403);
+    await manage("ban", { id, banned: false });
+    const last = (await call("login", info)).cookie;
+    await manage("delete", { id });
+    await call("me", undefined, last, 401);
+    await call("login", info, "", 401);
+    for (let i = 0; i < 10; i++)
+      await call("login", { ...info, name: "Missing" }, "", 401);
+    await call("login", { ...info, name: "Missing" }, "", 429);
   },
 );
+
+import { DatabaseSync } from "node:sqlite";
+import { openAccounts } from "./accounts.js";
+import { readdirSync } from "node:fs";
+test("v0.2 SQLite 迁移可重启、重名保留、配置加密和备份可恢复", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "pocket-migrate-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "accounts.sqlite");
+  const legacy = new DatabaseSync(file);
+  legacy.exec(`CREATE TABLE invites(code TEXT PRIMARY KEY);
+ CREATE TABLE users(id TEXT,name TEXT,code TEXT,status TEXT,createdAt INTEGER,joinedAt INTEGER);
+ INSERT INTO users VALUES('a','Sam','A','active',1,1),('b','Sam','B','banned',2,2);
+ CREATE TABLE model_settings(id INTEGER PRIMARY KEY,url TEXT,model TEXT,key TEXT);
+ INSERT INTO model_settings VALUES(1,'https://example.org','sample','fictional');`);
+  legacy.close();
+  for (let i = 0; i < 2; i++) {
+    const db = openAccounts(dir);
+    assert.equal(db.player("b").name, "Sam_2");
+    assert.equal(db.player("b").status, "banned");
+    assert.equal(db.player("a").hash, null);
+    assert.equal(db.model().key, "fictional");
+    db.close();
+  }
+  const migrated = new DatabaseSync(file);
+  assert.notEqual(
+    migrated.prepare("SELECT key FROM model_settings").get().key,
+    "fictional",
+  );
+  migrated.close();
+  const backups = readdirSync(dir).filter((f) => f.includes(".v02-"));
+  assert.equal(backups.length, 1);
+  const backup = new DatabaseSync(join(dir, backups[0]));
+  assert.equal(backup.prepare("SELECT count(*) n FROM users").get().n, 2);
+  backup.close();
+});

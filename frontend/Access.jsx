@@ -17,9 +17,9 @@ async function request(path, data) {
 }
 
 export default function Access({ App }) {
+  const [registering, setRegistering] = useState(false);
   const [user, setUser] = useState(null);
-  const [code, setCode] = useState("");
-  const [registering, register] = useState(false);
+  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -29,28 +29,33 @@ export default function Access({ App }) {
     setError(message);
     setBusy(false);
   }
-  async function guest() {
-    setBusy(true);
-    try {
-      const info = await request("guest", {});
-      if (!info.id) return reset(info.error || offline);
-      setError("");
-      setUser(info);
-    } catch {
-      reset(offline);
-    }
-  }
   useEffect(() => {
+    // Credentials in the fragment stay out of HTTP requests. Prefill only.
+    const link = new URLSearchParams(location.hash.slice(1));
+    if (link.has("password") || link.has("name")) {
+      history.replaceState(null, "", location.pathname + location.search);
+      const account = link.get("name") || "";
+      const secret = link.get("password") || "";
+      if (!/^[A-Za-z]{1,12}$/.test(account) || !/^\d{6}$/.test(secret))
+        return reset("登录链接不完整，请手动输入账号和密码");
+      setName(account);
+      setPassword(secret);
+      reset();
+      return;
+    }
     request("me")
       .then((info) => {
-        if (info.id) setUser(info);
-        else if (new URLSearchParams(location.search).get("room")) guest();
+        if (info.id && !info.guest) setUser(info);
+        else if (new URLSearchParams(location.search).get("room"))
+          return request("guest", {}).then((g) =>
+            g.id ? setUser(g) : reset(offline),
+          );
         else reset();
       })
       .catch(() => reset(offline));
   }, []);
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.guest) return;
     const stream = new EventSource("/api/events");
     stream.onmessage = (e) => {
       const info = JSON.parse(e.data);
@@ -62,22 +67,18 @@ export default function Access({ App }) {
   }, [user]);
   async function enter(e) {
     e.preventDefault();
-    if (!code.trim()) return reset("请输入邀请码");
-    if (registering && !name.trim()) return reset("请输入昵称");
+    if (!name.trim() || !password.trim()) return reset("请输入账号和密码");
+    if (registering && !/^[A-Za-z]{1,12}$/.test(name))
+      return reset("用户名只能包含 1 至 12 个英文字母");
     setBusy(true);
     try {
-      const info = await request(
-        "enter",
-        registering ? { code, name } : { code },
-      );
-      if (info.needsRegistration) {
-        register(true);
-        return reset();
-      }
-      if (info.error) return reset(info.error);
-      register(false);
-      setName("");
-      setCode("");
+      const info = await request(registering ? "register" : "login", {
+        name: name.trim(),
+        password,
+      });
+      if (!info.id) return reset(info.error || "登录失败，请重试");
+      setRegistering(false);
+      setPassword("");
       setError("");
       setUser(info);
     } catch {
@@ -85,9 +86,10 @@ export default function Access({ App }) {
     }
   }
   async function leave() {
+    history.replaceState(null, "", location.pathname);
+
     try {
       await request("leave", {});
-      window.history.replaceState(null, "", location.pathname);
       reset();
     } catch {
       reset(offline);
@@ -103,67 +105,62 @@ export default function Access({ App }) {
           </span>
           PocketLab
         </div>
-        <h1>{registering ? "注册玩家" : "进入训练室"}</h1>
+        <h1>{registering ? "注册账号" : "登录组局"}</h1>
         <p>
           {registering
-            ? "邀请码有效。设置昵称即可完成注册。"
-            : "首次使用邀请码注册，之后凭原码登录。"}
+            ? "用户名为 1–12 个英文字母，区分大小写。"
+            : "登录后可以和机器人练习，或与亲友组局。"}
         </p>
-        {registering ? (
-          <label key="name">
-            玩家昵称
-            <input
-              autoFocus
-              autoComplete="off"
-              value={name}
-              disabled={busy}
-              maxLength={12}
-              placeholder="输入昵称，最多 12 个字符"
-              onChange={(e) => {
-                setName(e.target.value);
-                setError("");
-              }}
-            />
-          </label>
-        ) : (
-          <label key="code">
-            邀请码
-            <input
-              autoComplete="off"
-              placeholder="输入邀请码"
-              disabled={busy}
-              value={code}
-              onChange={(e) => {
-                setCode(e.target.value);
-                setError("");
-              }}
-            />
-          </label>
-        )}
+        <label>
+          {registering ? "用户名" : "账号"}
+          <input
+            autoCapitalize="none"
+            spellCheck={false}
+            disabled={busy}
+            autoComplete="username"
+            placeholder={registering ? "例如 Alice" : "输入账号"}
+            maxLength={12}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError("");
+            }}
+          />
+        </label>
+        <label>
+          密码
+          <input
+            type="password"
+            disabled={busy}
+            autoComplete={registering ? "new-password" : "current-password"}
+            placeholder={registering ? "设置登录密码" : "输入登录密码"}
+            maxLength={64}
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setError("");
+            }}
+          />
+        </label>
         {error && <div role="alert">{error}</div>}
-        <button disabled={busy} className="primary">
-          {busy ? "正在连接…" : registering ? "注册并进入牌桌" : "继续"}
+        <button className="primary" disabled={busy}>
+          {busy ? "正在连接…" : registering ? "注册并登录" : "登录"}
           <ArrowRight />
         </button>
-        {!registering && (
-          <button type="button" className="guest-entry" disabled={busy} onClick={guest}>
-            访客组局
-          </button>
-        )}
-        {registering && (
+        <div className="auth-switch">
+          {registering ? "已有账号？" : "还没有账号？"}
           <button
             type="button"
-            style={{ margin: "10px auto 0" }}
             disabled={busy}
             onClick={() => {
-              register(false);
+              setRegistering(!registering);
+              setPassword("");
               setError("");
-              setName("");
             }}
           >
-            更换邀请码
+            {registering ? "返回登录" : "立即注册"}
           </button>
-        )}
+        </div>
       </form>
     </div>
   );

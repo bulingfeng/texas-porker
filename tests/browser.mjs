@@ -1,68 +1,120 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 
-const url = process.env.POKER_URL || 'http://localhost:8080'
-const browser = await chromium.launch({ channel: 'chrome' })
+// Only use a fresh local instance, even when a deployment URL is in the environment.
+const dir = await mkdtemp(join(tmpdir(), 'pocketlab-room-'))
+const server = spawn(process.execPath, ['server.js'], {
+  cwd: 'frontend',
+  env: { ...process.env, PORT: '0', POCKETLAB_DATA: dir, ROOM_HOST: '127.0.0.1',
+    ROOM_PUBLIC_URL: '', ROOM_ALLOWED_HOSTS: '' },
+  stdio: ['ignore', 'pipe', 'inherit']
+})
 const errors = []
-async function session(width=1440) {
-  const p = await browser.newPage({ viewport: {width, height:900} })
-  p.setDefaultTimeout(10000)
-  p.on('pageerror', e => errors.push(e.message))
-  return p
+let browser, url
+async function session(width) {
+  const page = await browser.newPage({ viewport: { width, height: 844 } })
+  page.setDefaultTimeout(8000)
+  page.on('pageerror', e => errors.push(e.message))
+  const frames = []
+  page.on('websocket', socket => {
+    if (new URL(socket.url()).pathname !== '/table') return
+    socket.on('framereceived', ({ payload }) => frames.push(JSON.parse(payload.toString())))
+  })
+  return { page, frames, latest: () => frames.at(-1) }
 }
-async function create(password='',bots=false) {
-  const host=await session()
-  await host.goto(url)
-  await host.getByText('访客组局').click()
-  await host.getByLabel('本桌昵称').fill('房主')
-  if (bots) await host.getByText('中等 AI',{exact:true}).click()
-  await host.getByLabel('房间密码').fill(password)
-  await host.getByText('创建并邀请').click()
-  const link=await host.getByLabel('邀请链接').inputValue()
-  assert.match(new URL(link).search,/^\?room=[a-f0-9]{12}$/)
-  if(password) assert.ok(!link.includes(password))
-  return {host,link}
-}
-try {
-  const {host, link} = await create()
-  const guest = await session(390)
-  await guest.goto(link)
-  await guest.locator('.room-ui .primary').click()
-  await host.getByText(/在线真人 · 2/).waitFor()
-  await host.getByText('开始发牌').click()
-  await host.locator('.actions .fold').click()
-  await host.getByText('下一手',{exact:true}).waitFor()
-  await guest.getByText('等待房主发牌',{exact:true}).waitFor()
-  assert.equal(await host.locator('.actions b').innerText(),await guest.locator('.actions b').innerText())
-  console.log('访客组局、邀请、手机宽度入桌、双人结算通过')
 
-  const password=randomUUID()
-  const locked=await create(password,true)
-  const newcomers=await Promise.all([session(),session(390)])
-  for(const p of newcomers){
-    await p.goto(locked.link)
-    await p.locator('.room-ui .primary').click()
-    await p.getByText('请输入房间密码',{exact:true}).waitFor()
-    await p.getByLabel('房间密码').fill('wrong')
-    await p.locator('.room-ui .primary').click()
-    await p.getByText(/房间密码错误/).waitFor()
-    await p.getByLabel('房间密码').fill(password)
+async function play(password) {
+  const host = await session(1440)
+  const guest = await session(390)
+  const a = host.page, b = guest.page
+  await a.goto(url)
+  await a.getByText('立即注册').click()
+  await a.getByPlaceholder('例如 Alice').fill(password ? 'Alice' : 'Betty')
+  await a.getByPlaceholder('设置登录密码').fill(randomUUID())
+  await a.getByText('注册并登录').click()
+  await a.getByRole('button', { name: /真人玩/ }).click()
+  await a.getByLabel('本桌昵称').fill('房主')
+  assert.equal(await a.locator('.waiting-table button.seat').count(), 5)
+  assert.equal(await a.locator('.dialog [aria-label="关闭"]').count(), 0)
+  if (password) {
+    await a.getByText('设置密码', {exact: true}).click()
+    await a.getByLabel('房间密码').fill(password)
   }
-  await locked.host.getByText('开始发牌').click()
-  await locked.host.getByTitle('暂停').click()
-  for(const p of newcomers) {
-    const state = new Promise(resolve => p.once('websocket',ws=>ws.once('framereceived',f=>resolve(JSON.parse(f.payload)))))
-    await p.locator('.room-ui .primary').click()
-    await p.getByText('好友桌',{exact:true}).waitFor()
-    const {game}=await state
-    assert.equal(game.id,1)
-    assert.equal(game.p[0].cards.length,2)
-    assert.ok(game.p.slice(1).every(seat=>!seat.cards.length))
-    assert.equal(game.deck,undefined)
+  await a.locator('.room-ui .primary').click()
+  await a.getByText('等待好友加入').waitFor()
+  assert.equal(await a.getByLabel('邀请链接').count(), 0)
+  assert.equal(host.latest().game, null)
+  assert.equal(host.latest().level, null)
+  await a.getByTitle('邀请好友').click()
+  const link = await a.getByLabel('邀请链接').inputValue()
+  assert.equal(link, url + '/?room=' + host.latest().code)
+  await a.getByLabel('关闭', {exact:true}).click()
+  await b.goto(link)
+  await b.getByLabel('本桌昵称').fill('来宾')
+  assert.equal(await b.getByText('创建房间', {exact:true}).count(), 0)
+  const joinRoom = b.locator('.room-ui .primary')
+  if (password) {
+    await joinRoom.click()
+    await b.getByRole('alert').filter({hasText:/请输入房间密码/}).waitFor()
+    await b.getByLabel('房间密码').fill('wrong')
+    await joinRoom.click()
+    await b.getByRole('alert').filter({hasText:/房间密码错误/}).waitFor()
+    assert.equal(host.latest().members.length, 1)
+    assert.equal(guest.frames.length, 2)
+    assert.ok(guest.frames.every(frame => frame.error && !frame.game && !frame.members))
+    await b.getByLabel('房间密码').fill(password)
   }
-  assert.deepEqual(errors,[])
-  console.log('每名新玩家独立验密、当手自动替换 AI 和私牌隔离通过')
+  await joinRoom.click()
+  await b.getByText('等待房主发牌').waitFor()
+  await a.getByText('开始发牌').click()
+  await a.locator('.actions .fold').waitFor()
+  await b.locator('.actions').waitFor()
+  for (const player of [host,guest]) {
+    const {game, members} = player.latest()
+    assert.deepEqual(members.map(m => m.name), ['房主','来宾'])
+    assert.deepEqual(game.p.map(p => p.cards.length), [2,0,0,0,0,0])
+    assert.equal(game.deck, undefined)
+    if (password) assert.ok(!JSON.stringify(player.frames).includes(password))
+  }
+  await a.locator('.actions .fold').click()
+  await a.getByText('下一手', {exact:true}).waitFor()
+  await b.getByText('等待房主发牌', {exact:true}).waitFor()
+  assert.equal(host.latest().game.result, guest.latest().game.result)
+  assert.equal(host.latest().sessionNet, -10)
+  assert.equal(guest.latest().sessionNet, 10)
+  await b.getByTitle('查看我的积分').click()
+  await b.getByText('确认购买 1,000').click()
+  await b.getByText('完成', {exact:true}).click()
+  assert.equal(guest.latest().sessionNet, 10)
+  assert.equal(guest.latest().purchaseSeq, 1)
+  await a.getByText('下一手', {exact:true}).click()
+  await b.locator('.actions .fold').waitFor()
+  assert.equal(guest.latest().game.p[0].startingMoney, 3010)
+  assert.equal(guest.latest().game.p[0].money, 3000)
+  await b.locator('.actions .fold').click()
+  await a.getByText('下一手', {exact:true}).waitFor()
+  await b.getByText('等待房主发牌', {exact:true}).waitFor()
+  assert.equal(guest.latest().sessionNet, 0)
+  assert.equal(host.latest().sessionNet, 0)
+  console.log(password ? '密码房空密码、错密、重试与双人连续结算通过' : '开放房邀请、手机入座、私牌隔离、补分与连续结算通过')
+  await Promise.all([a.context().close(), b.context().close()])
+}
+
+try {
+  const [line] = await once(server.stdout, 'data', {signal: AbortSignal.timeout(10000)})
+  url = line.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0]
+  browser = await chromium.launch({ channel: 'chrome' })
+  await play('')
+  await play(randomUUID().slice(0, 24))
+  assert.deepEqual(errors, [])
 } finally {
-  await browser.close()
+  await browser?.close()
+  if (server.kill()) await once(server, 'exit')
+  await rm(dir, { recursive: true, force: true })
 }

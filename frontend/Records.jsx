@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -135,7 +135,104 @@ function Coach({ hands, Cards, show, back, sample }) {
   );
 }
 
-export default function Records({ history, show, Cards }) {
+function DateFilter({ children, filtered }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef(null);
+  const trigger = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    function outside(event) {
+      if (!anchor.current?.contains(event.target)) setOpen(false);
+    }
+    function escape(event) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  return (
+    <div className="date-filter" ref={anchor}>
+      <button
+        className={"date-trigger" + (open || filtered ? " selected" : "")}
+        ref={trigger}
+        title="牌局日期"
+        aria-label="牌局日期"
+        aria-expanded={open}
+        aria-controls={open ? "record-calendar" : undefined}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <CalendarDays />
+        <span>筛选日期</span>
+      </button>
+      {open && (
+        <section
+          id="record-calendar"
+          className="calendar"
+          aria-label="牌局日期"
+        >
+          {children}
+        </section>
+      )}
+    </div>
+  );
+}
+
+export default function Analysis({ children, ...props }) {
+  const [tab, setTab] = useState(0);
+  const tabs = ["数据概览", "牌局记录"];
+  return (
+    <>
+      <div className="analysis-head">
+        <h2>数据分析</h2>
+        <div className="analysis-tabs" role="tablist" aria-label="数据分析">
+          {tabs.map((title, i) => (
+            <button
+              key={title}
+              role="tab"
+              id={"analysis-tab-" + i}
+              aria-controls="analysis-panel"
+              aria-selected={tab === i}
+              tabIndex={tab === i ? 0 : -1}
+              onClick={() => setTab(i)}
+              onKeyDown={(event) => {
+                if (
+                  !["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                    event.key,
+                  )
+                )
+                  return;
+                event.preventDefault();
+                const next =
+                  event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - i;
+                setTab(next);
+                document.getElementById("analysis-tab-" + next).focus();
+              }}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        role="tabpanel"
+        id="analysis-panel"
+        aria-labelledby={"analysis-tab-" + tab}
+      >
+        {tab === 0 ? children : <Records {...props} />}
+      </div>
+    </>
+  );
+}
+
+function Records({ history, show, Cards }) {
   const now = dayKey(new Date());
   const [month, setMonth] = useState(now.slice(0, 7));
   const [range, setRange] = useState(["", ""]);
@@ -186,7 +283,8 @@ export default function Records({ history, show, Cards }) {
   return (
     <>
       <div className="rec-flex rec-title">
-        <h2>牌局记录</h2>
+        <b>共 {filtered.length} 手</b>
+        <div className="spacer" />
         <button
           onClick={() => {
             setSample(sample ? null : examples());
@@ -195,18 +293,7 @@ export default function Records({ history, show, Cards }) {
         >
           {sample ? "返回我的记录" : "体验示例牌局"}
         </button>
-      </div>
-      {sample && (
-        <p className="sample-note">
-          当前为模拟示例，仅供体验，不计入个人数据。
-        </p>
-      )}
-      <div className="records">
-        <section className="calendar">
-          <h3>
-            <CalendarDays />
-            牌局日期
-          </h3>
+        <DateFilter filtered={!!from}>
           <div className="rec-flex shortcuts">
             {["全部", "今天", "近 7 天"].map((s, i) => (
               <button
@@ -270,17 +357,21 @@ export default function Records({ history, show, Cards }) {
               );
             })}
           </div>
-          <p>
-            蓝点表示有牌局。点一天查看当天，再点一天选择区间。更改日期会清空勾选。
-          </p>
-        </section>
+          <p>蓝点表示有牌局。再选一天可筛选区间，更改日期会清空勾选。</p>
+        </DateFilter>
+      </div>
+      {sample && (
+        <p className="sample-note">
+          当前为模拟示例，仅供体验，不计入个人数据。
+        </p>
+      )}
+      <div className="records">
         <div className="rec-list">
           <div className="rec-flex">
             <b>
               {from || "全部日期"}
               {to && to !== from ? " 至 " + to : ""}
             </b>
-            <span>共 {filtered.length} 手</span>
           </div>
           <div className="rec-flex selection">
             <label>

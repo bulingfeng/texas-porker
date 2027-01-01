@@ -69,16 +69,48 @@ article {
   margin: auto;
 }
 nav {
-  height: 72px;
-  gap: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  height: var(--nav-height);
+  gap: var(--nav-gap);
+}
+nav .brand {
+  margin-right: 0;
+  white-space: nowrap;
+}
+.nav-pages,
+.nav-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--nav-item-gap);
+}
+.nav-tools {
+  justify-content: flex-end;
+  min-width: 0;
 }
 nav button {
-  color: #63718a;
-  padding: 11px 17px;
-  font-size: var(--font-nav);
+  color: var(--nav-text);
+  font-size: var(--nav-size);
+  white-space: nowrap;
+  transition-property: color, background-color, transform;
 }
-nav button:last-of-type {
-  padding: 10px;
+.nav-pages button {
+  width: var(--nav-item-width);
+  height: var(--nav-item-height);
+  padding: 0;
+  font-weight: var(--nav-weight);
+}
+.nav-pages .selected {
+  color: var(--nav-selected);
+  background: var(--nav-selected-bg);
+}
+.nav-tools .profile {
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  nav button {
+    font-size: var(--nav-compact-size);
+  }
 }
 .brand {
   font-size: var(--font-display);
@@ -713,30 +745,29 @@ article .primary {
   .game {
     min-height: 650px;
   }
-  nav {
-    gap: 5px;
-  }
   .brand {
     margin-right: 1vw;
   }
 }
 @media (max-width: 760px) {
   nav {
-    height: 58px;
-    justify-content: space-between;
+    height: var(--nav-mobile-height);
+    gap: var(--nav-mobile-gap);
   }
-  nav button {
-    padding: var(--space-2);
-    font-size: var(--font-label);
+  .nav-pages {
+    gap: var(--nav-mobile-gap);
+  }
+  .nav-pages button {
+    width: var(--nav-mobile-item-width);
+    height: var(--nav-mobile-item-height);
+    font-size: var(--nav-mobile-size);
   }
   .brand {
     font-size: 0;
     gap: 0;
   }
-  .profile,
   .toolbar > span,
-  .spacer + button[title="牌桌设置"],
-  nav .spacer,
+  .nav-tools > button[title="牌桌设置"],
   nav button svg:not(.avatar) {
     display: none;
   }

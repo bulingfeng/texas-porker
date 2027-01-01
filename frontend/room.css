@@ -71,10 +71,12 @@
   color: var(--player-human);
 }
 .arena button.seat {
-  background: #f6fbffed;
-  color: #345071;
-  border: 1px dashed #a0b5d6;
-  box-shadow: 0 3px 10px #0f244528;
+  padding: var(--empty-seat-padding);
+  border-radius: var(--empty-seat-radius);
+  background: var(--empty-seat-bg);
+  color: var(--empty-seat-text);
+  border: 1px dashed var(--empty-seat-border);
+  box-shadow: var(--empty-seat-shadow);
   white-space: nowrap;
 }
 @media (max-width: 900px) {
@@ -114,7 +116,243 @@
 }
 @media (max-width: 550px) {
   .game .arena button.seat {
-    font-size: var(--font-caption);
-    gap: var(--space-1);
+    font-size: var(--empty-seat-mobile-size);
+    gap: var(--empty-seat-mobile-gap);
+  }
+}
+
+.waiting-table .toolbar button {
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+.waiting-table .center {
+  color: var(--waiting-text);
+  font-size: var(--waiting-size);
+  white-space: nowrap;
+}
+.waiting-table .center .primary {
+  flex: none;
+  height: var(--waiting-deal-height);
+  box-shadow: var(--waiting-deal-shadow);
+}
+.waiting-table .seat-role {
+  color: var(--waiting-role-text);
+  font-size: var(--waiting-role-size);
+  margin-top: 2px;
+}
+@media (max-width: 760px) {
+  .waiting-table .toolbar button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .waiting-table .seat.s2 {
+    left: 16%;
+  }
+  .waiting-table .seat.s5 {
+    left: 84%;
+  }
+  .waiting-table .seat:not(.s0) .plate strong {
+    max-width: min(5em, 29cqw - 42px);
+  }
+  .waiting-table .center .primary {
+    padding-inline: 12px;
+    font-size: var(--font-body);
+  }
+}
+.game .toolbar .session-total {
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 13px;
+  padding-inline: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.net-win {
+  color: #08775e;
+}
+.net-loss {
+  color: #bb3541;
+}
+.net-even {
+  color: #55647b;
+}
+.point-details > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
+}
+.point-details > div:last-of-type {
+  font-size: 17px;
+}
+.room-result .hand-summary {
+  display: flex;
+  flex: 2;
+  align-items: center;
+  justify-content: space-around;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.hand-summary strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.hand-summary > div:last-child strong {
+  color: var(--color-text);
+}
+.room-result .deal-status {
+  color: var(--color-muted);
+  text-align: center;
+  padding: 0 12px;
+}
+.room-result > button.primary {
+  max-width: 180px;
+}
+.rebuy {
+  display: grid;
+  gap: 6px;
+  min-width: 185px;
+}
+.rebuy button.primary {
+  height: 44px;
+}
+.rebuy > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.rebuy > div button {
+  padding: 0;
+  color: var(--color-primary);
+}
+@media (max-width: 760px) {
+  .room-result .hand-summary {
+    flex: 0 0 100%;
+    font-size: 12px;
+  }
+  .hand-summary strong {
+    font-size: 16px;
+    margin-top: 1px;
+  }
+  .game .toolbar .session-total {
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .room-result .rebuy {
+    width: 100%;
+  }
+  .rebuy button.primary {
+    height: 38px;
+  }
+  .waiting-table button[aria-label="离开房间"] span {
+    display: none;
+  }
+  .waiting-table .seat:not(.s0) .seat-role {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .game .toolbar:has(.session-total) {
+    gap: 9px;
+    padding-inline: 7px;
+  }
+  .game .toolbar:has(.session-total) b {
+    white-space: nowrap;
+    gap: 3px;
+  }
+  .game .toolbar:has(.session-total) .players > button {
+    gap: 3px;
+  }
+  .game .toolbar:has(.session-total) .players > button svg {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .game .toolbar:has(.session-total) b {
+    display: none;
+  }
+}
+.point-details > p {
+  font-size: 13px;
+  margin: 10px 0 20px;
+}
+.buy-title,
+.purchase-success {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.buy-title b {
+  font-size: 16px;
+}
+.buy-title small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.buy-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 13px 0;
+}
+.buy-options button {
+  border: 1px solid var(--color-border);
+  height: 44px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.buy-options [aria-pressed="true"] {
+  color: var(--color-primary);
+  background: var(--color-selected);
+  border-color: var(--color-primary);
+}
+.buy-points input {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  height: 44px;
+  padding: 0 12px;
+  width: 100%;
+  font-size: 16px;
+  cursor: text;
+  margin-bottom: 12px;
+  outline-color: var(--color-primary);
+}
+.buy-points [role="alert"] {
+  color: var(--color-error);
+  margin: 0 0 10px;
+}
+.purchase-success {
+  background: var(--player-human-bg);
+  color: var(--player-human);
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.purchase-success button {
+  background: white;
+  font-weight: 600;
+  color: var(--player-human);
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .buy-options {
+    gap: 5px;
+  }
+  .buy-options button {
+    padding: 3px;
+    font-size: 13px;
+  }
+  .buy-points .primary {
+    padding-inline: 5px;
+    font-size: 14px;
   }
 }

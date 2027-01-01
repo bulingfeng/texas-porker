@@ -50,7 +50,7 @@ function table(t, level) {
   }
   const a = add("A");
   const b = add("B", a.view.code);
-  a.receive({ cmd: "start" });
+  a.receive({ cmd: "start", version: a.view.version });
   return { a, b, join: () => add("C", a.view.code) };
 }
 for (const level of [null, 0])
@@ -95,7 +95,7 @@ test("AC-04 / AC-05 a leaver becomes a bot, the waiting player sits next hand", 
     hand: a.view.game.id,
     step: a.view.game.logs.length,
   });
-  a.receive({ cmd: "start" });
+  a.receive({ cmd: "start", version: a.view.version });
   for (const viewer of [a, c]) {
     const next = viewer.list();
     assert.deepEqual(next.waiting, []);

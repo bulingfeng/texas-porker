@@ -4,7 +4,14 @@ import { createRooms } from "./rooms.js";
 import { decisions } from "./review.js";
 function client(connect, sessionId) {
   const c = connect((view) => (c.view = structuredClone(view)), sessionId);
-  c.send = (cmd, extra = {}) => c.receive({ cmd, ...extra });
+  c.send = (cmd, extra = {}) => c.receive({ cmd, version: c.view?.version, ...extra });
+  c.buy = (amount, extra = {}) =>
+    c.send("rebuy", {
+      amount,
+      purchaseSeq: c.view.purchaseSeq,
+      hand: c.view.game?.id,
+      ...extra,
+    });
   c.move = (amount) =>
     c.send("move", {
       amount,
@@ -214,4 +221,200 @@ test("AC-06 flop takeover carries previous bets but excludes AI moves from coach
   assert.equal(moves.length, 1);
   assert.equal(moves[0].pool, 120);
   assert.equal(moves[0].action, "过牌");
+});
+
+test("REQ-010 房间密码仅接受最长 32 字符的字符串，入房后不向成员公开", () => {
+  const connect = createRooms("http://localhost");
+  const a = client(connect),
+    b = client(connect);
+  for (const password of [false, 1, [], null, "x".repeat(33)])
+    assert.throws(() => a.send("create", { password }), /密码/);
+  const password = "x".repeat(32);
+  a.send("create", { password });
+  b.send("join", { code: a.view.code, password });
+  a.send("start");
+  for (const c of [a, b]) assert(!JSON.stringify(c.view).includes(password));
+  a.leave();
+  b.leave();
+});
+
+test("REQ-016 每手按实际余额扣盲，补充分离，离房后重新统计", (t) => {
+  t.mock.method(Math, "random", () => 0.42);
+  const connect = createRooms("http://localhost");
+  const a = client(connect),
+    b = client(connect);
+  a.send("create", { profile: { name: "甲" } });
+  const code = a.view.code;
+  b.send("join", { code, profile: { name: "乙" } });
+  const balances = () => a.view.members.map((m) => m.balance);
+  assert.deepEqual(balances(), [2000, 2000]);
+  a.send("start");
+  a.move(2000);
+  assert.equal(a.view.game.p[0].money, 0);
+  assert.throws(() => a.buy(2000), /结算/);
+  assert.equal(a.view.sessionNet, 0);
+  b.move(2000);
+  assert.deepEqual(balances(), [4000, 0]);
+  assert.equal(b.view.game.net, -2000);
+  assert.equal(b.view.sessionNet, -2000);
+  assert.equal(a.view.sessionNet, 2000);
+  assert.throws(() => a.send("start"), /补充/);
+  assert.throws(() => b.buy(2000, { hand: 0 }), /牌局/);
+  b.buy(2000);
+  assert.throws(() => b.buy(2000, { purchaseSeq: 0 }), /重复/);
+  assert.deepEqual(balances(), [4000, 2000]);
+  assert.equal(b.view.game.p[0].money, 2000);
+  assert.equal(b.view.game.net, -2000);
+  assert.equal(b.view.sessionNet, -2000);
+  a.send("start");
+  assert.deepEqual(
+    a.view.game.p.slice(0, 2).map((p) => p.money),
+    [3980, 1990],
+  );
+  b.move(100);
+  a.move(100);
+  a.move(-1);
+  assert.equal(b.view.game.net, 100);
+  assert.equal(b.view.sessionNet, -1900);
+  assert.equal(a.view.sessionNet, 1900);
+  assert.deepEqual(balances(), [3900, 2100]);
+  b.leave();
+  b.send("join", { code, profile: { name: "乙" } });
+  assert.equal(b.view.sessionNet, 0);
+  assert.equal(a.view.sessionNet, 1900);
+  assert.deepEqual(balances(), [3900, 2000]);
+  a.send("start");
+  assert.deepEqual(
+    a.view.game.p.slice(0, 2).map((p) => p.money),
+    [3890, 1980],
+  );
+  a.move(-1);
+  assert.equal(a.view.game.net, -10);
+  assert.equal(b.view.sessionNet, 10);
+  a.leave();
+  b.leave();
+});
+
+test("REQ-017 等待桌、候座、结算后按金额购买，仅更新本人且防重", () => {
+  const connect = createRooms("http://localhost");
+  const a = client(connect),
+    b = client(connect),
+    c = client(connect);
+  a.send("create");
+  const code = a.view.code;
+  b.send("join", { code });
+  const balances = () => a.view.members.map((m) => m.balance);
+  assert.equal(a.view.purchaseSeq, 0);
+  const before = a.view;
+  for (const amount of [
+    0,
+    undefined,
+    "1000",
+    "",
+    null,
+    false,
+    NaN,
+    Infinity,
+    -1,
+    1.25,
+    Number.MAX_SAFE_INTEGER,
+    Number.MAX_SAFE_INTEGER + 1,
+  ])
+    assert.throws(() => a.buy(amount), /范围|正整数/);
+  assert.throws(() => a.send("rebuy", { amount: 1000 }), /重复/);
+  assert.equal(a.view, before);
+  let expected = 2000;
+  for (const amount of [1000, 3000, 5000, 123]) {
+    const seq = a.view.purchaseSeq;
+    a.buy(amount);
+    expected += amount;
+    assert.equal(a.view.purchaseSeq, seq + 1);
+    assert.equal(b.view.purchaseSeq, 0);
+    assert.throws(() => a.buy(amount, { purchaseSeq: seq }), /重复/);
+    assert.deepEqual(balances(), [expected, 2000]);
+    assert.equal(a.view.sessionNet, 0);
+  }
+  a.send("start");
+  assert.equal(a.view.game.p[0].startingMoney, expected);
+  c.send("join", { code });
+  const active = a.view;
+  assert.throws(() => a.buy(3000), /结算/);
+  assert.throws(() => c.buy(5000), /结算/);
+  assert.equal(a.view, active);
+  a.move(-1);
+  assert.equal(a.view.game.net, -10);
+  assert.equal(c.view.game, null);
+  c.buy(5000);
+  b.buy(1000);
+  a.buy(5);
+  assert.deepEqual(balances(), [expected - 5, 3010, 7000]);
+  assert.equal(a.view.game.p[0].money, expected - 5);
+  assert.equal(a.view.game.net, -10);
+  assert.equal(a.view.sessionNet, -10);
+  assert.equal(b.view.sessionNet, 10);
+  assert.equal(c.view.sessionNet, 0);
+  a.send("start");
+  assert.equal(c.view.game.p[0].startingMoney, 7000);
+  for (const p of [a, b, c]) p.leave();
+});
+
+test("REQ-027 发牌和购买拒绝过期请求，离房重入后旧购买不能重新到账", (t) => {
+  const connect = createRooms("http://localhost");
+  const a = client(connect, "A"), b = client(connect, "B");
+  t.after(a.leave);
+  t.after(b.leave);
+  a.send("create");
+  const code = a.view.code;
+  b.send("join", { code });
+  const buy = { cmd: "rebuy", version: b.view.version, purchaseSeq: 0, amount: 3000 };
+  b.receive(buy);
+  assert.equal(b.view.members[1].balance, 5000);
+  b.leave();
+  b.send("join", { code });
+  assert.throws(() => b.receive(buy), /已更新/);
+  assert.equal(b.view.members[1].balance, 2000);
+  const deal = { cmd: "start", version: a.view.version };
+  assert.throws(() => b.receive(deal), /房主/);
+  a.receive(deal);
+  a.move(-1);
+  const settled = a.view;
+  assert.throws(() => a.receive(deal), /已更新/);
+  assert.throws(() => a.receive({ cmd: "start" }), /已更新/);
+  assert.equal(a.view, settled);
+  assert.equal(a.view.sessionNet, -10);
+  assert.equal(b.view.sessionNet, 10);
+});
+
+test("REQ-027 分阶段投入与本手净额、累计盈亏及购买金额分别计算", (t) => {
+  const connect = createRooms("http://localhost");
+  const a = client(connect), b = client(connect);
+  t.after(a.leave);
+  t.after(b.leave);
+  a.send("create");
+  b.send("join", { code: a.view.code });
+  a.buy(1000);
+  a.send("start");
+  a.move(60);
+  b.move(60);
+  for (const [street, bet, invested] of [[1, 40, 100], [2, 75, 175]]) {
+    assert.equal(a.view.game.street, street);
+    b.move(bet);
+    a.move(bet);
+    assert.equal(a.view.game.p[0].total, invested);
+    assert.equal(a.view.game.p[0].bet, 0);
+    assert.equal(a.view.game.p[0].money, 3000 - invested);
+    assert.equal(a.view.sessionNet, 0);
+  }
+  b.move(100);
+  a.move(-1);
+  assert.equal(a.view.game.net, -175);
+  assert.equal(b.view.game.net, 175);
+  b.buy(123);
+  assert.equal(b.view.sessionNet, 175);
+  assert.equal(b.view.members[1].balance, 2298);
+  a.send("start");
+  b.move(-1);
+  assert.equal(b.view.game.net, -10);
+  assert.equal(b.view.sessionNet, 165);
+  assert.equal(a.view.sessionNet, -165);
 });

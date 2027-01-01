@@ -6,14 +6,11 @@ const icons = {
     "M4 4h16v16H4zM9 9h6v6H9zM9 1v3m6-3v3M9 20v3m6-3v3M1 9h3m-3 6h3m16-6h3m-3 6h3",
   logout: "M10 3H3v18h7M8 12h13m-5-5 5 5-5 5",
   open: "M14 3h7v7M21 3 10 14M10 4H4v16h16v-6",
-  plus: "M12 4v16M4 12h16",
   check: "M22 12a10 10 0 1 1-10-10 10 10 0 0 1 10 10M8 12l3 3 5-6",
   ban: "M22 12a10 10 0 1 1-10-10 10 10 0 0 1 10 10M5 5l14 14",
-  ticket: "M2 5h20v5a2 2 0 0 0 0 4v5H2v-5a2 2 0 0 0 0-4zM15 5v2m0 4v2m0 4v2",
   search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
   refresh:
     "M21 10a9 9 0 0 0-16-4L3 9m0-6v6h6m-6 5a9 9 0 0 0 16 4l2-3m0 6v-6h-6",
-  copy: "M9 9h12v12H9zM5 15H3V3h12v2",
 };
 function icon(name) {
   return (
@@ -31,15 +28,11 @@ document
 const labels = {
   active: "正常",
   banned: "已禁玩",
-  pending: "待使用",
-  used: "已注册",
-  disabled: "已失效",
 };
 const dialog = $("dialog"),
   settings = $("#settings"),
   action = $("#action");
 let users = [],
-  invites = [],
   timer,
   current,
   revision = 0;
@@ -55,7 +48,6 @@ function signedOut() {
   $("#app").hidden = true;
   $("#login").hidden = false;
   users = [];
-  invites = [];
   document.querySelectorAll("tbody").forEach((body) => body.replaceChildren());
   settings.reset();
   $("#auth").reset();
@@ -77,9 +69,7 @@ async function api(path, data) {
   return result;
 }
 function route() {
-  const page = ["#model", "#invites"].includes(location.hash)
-    ? location.hash.slice(1)
-    : "users";
+  const page = location.hash === "#model" ? location.hash.slice(1) : "users";
   for (const link of document.querySelectorAll("nav a")) {
     const selected = link.hash === "#" + page;
     link.classList.toggle("selected", selected);
@@ -87,7 +77,7 @@ function route() {
   }
   $("#model").hidden = page !== "model";
   $("#users").hidden = page !== "users";
-  $("#invites").hidden = page !== "invites";
+
   if (!$("#app").hidden && page !== "model")
     load().catch((e) => notify(e.message));
 }
@@ -98,7 +88,6 @@ async function load(full = false) {
   const state = await api("state");
   if (id !== revision) return;
   users = state.users;
-  invites = state.invites;
   if (full) {
     const { url, model, hasKey } = state.model;
     settings.elements.url.value = url || "";
@@ -125,45 +114,7 @@ function dateCell(row, time) {
   cell.className = "date";
   cell.textContent = new Date(time).toLocaleString("zh-CN", { hour12: false });
 }
-function renderInvites() {
-  const query = $("#inviteQuery").value.trim().toLowerCase();
-  const status = $("#inviteFilter").value;
-  const body = $("#invites tbody");
-  body.replaceChildren();
-  for (const invite of invites) {
-    if (status && status !== invite.status) continue;
-    if (
-      ![invite.code, invite.name || ""].some((s) =>
-        s.toLowerCase().includes(query),
-      )
-    )
-      continue;
-    const row = body.insertRow();
-    const code = row.insertCell();
-    code.textContent = invite.code;
-    if (invite.status !== "disabled") {
-      const copy = document.createElement("button");
-      copy.innerHTML = icon("copy");
-      copy.title = "复制邀请码";
-      copy.setAttribute("aria-label", copy.title);
-      copy.onclick = () => copyCode(invite.code);
-      code.append(copy);
-    }
-    statusCell(row, invite.status);
-    row.insertCell().textContent = invite.name || "—";
-    dateCell(row, invite.createdAt);
-  }
-  $("#invites .empty").hidden = body.rows.length > 0;
-  $("#invites .empty h2").textContent = invites.length
-    ? "未找到匹配的邀请"
-    : "还没有邀请记录";
-  $("#invites .empty p").textContent = invites.length
-    ? "请调整搜索词或状态筛选。"
-    : "点击「生成邀请码」，将邀请码发给玩家。";
-  $("#invites footer").textContent = "共 " + body.rows.length + " 条邀请";
-}
 function render() {
-  renderInvites();
   const query = $("#query").value.trim().toLowerCase(),
     filter = $("#filter").value;
   document.querySelectorAll("strong").forEach((el, i) => {
@@ -184,16 +135,18 @@ function render() {
     avatar.textContent = Array.from(user.name)[0] || "♠";
     name.append(avatar, user.name);
     statusCell(row, user.status);
-    dateCell(row, user.joinedAt || user.createdAt);
+    dateCell(row, user.createdAt);
     const actions = row.insertCell();
-    for (const type of ["ban", "delete"]) {
+    for (const type of ["password", "ban", "delete"]) {
       const btn = document.createElement("button");
       btn.textContent =
-        type === "delete"
-          ? "删除"
-          : user.status === "banned"
-            ? "解除禁玩"
-            : "禁玩";
+        type === "password"
+          ? "重置密码"
+          : type === "delete"
+            ? "删除"
+            : user.status === "banned"
+              ? "解除禁玩"
+              : "禁玩";
       btn.onclick = () => openAction(type, user, btn.textContent);
       actions.append(btn);
     }
@@ -202,35 +155,28 @@ function render() {
   $("#empty h2").textContent = users.length ? "未找到匹配的用户" : "还没有用户";
   $("#empty p").textContent = users.length
     ? "请调整搜索词或状态筛选。"
-    : "玩家通过邀请完成注册后，会显示在这里。";
+    : "玩家在客户端注册后，账号会显示在这里。";
   $("#users footer").textContent = "共 " + rows.length + " 位用户";
-}
-async function copyCode(code) {
-  try {
-    await navigator.clipboard.writeText(code);
-    notify("邀请码已复制");
-  } catch {
-    prompt("请手动复制邀请码", code);
-  }
 }
 function openAction(type, user, title) {
   current = { type, user };
   action.reset();
   $("#action .error").textContent = "";
   $("#action h2").textContent = title;
-  const remove = type === "delete";
-  $("#action p").textContent =
-    "确定要" +
-    title +
-    "「" +
-    user.name +
-    "」吗？" +
-    (remove
-      ? "该用户的会话和邀请码将失效，删除后无法恢复。"
-      : user.status === "banned"
-        ? "用户可再次凭原邀请码进入。"
-        : "用户将无法继续游戏或重新进入。");
-  $("output").hidden = true;
+  const remove = type === "delete",
+    password = type === "password";
+  $("#action p").textContent = password
+    ? "确定为「" + user.name + "」重置密码吗？系统将生成六位数字密码，原密码将失效，玩家需重新登录。"
+    : "确定要" +
+      title +
+      "「" +
+      user.name +
+      "」吗？" +
+      (remove
+        ? "该账号将无法登录，删除后无法恢复。"
+        : user.status === "banned"
+          ? "玩家可再次登录。"
+          : "玩家将退出游戏，暂时无法登录。");
   $("#cancel").textContent = "取消";
   $("#confirm").textContent = title;
   $("#confirm").classList.toggle("danger", remove);
@@ -243,12 +189,14 @@ function submit(form, fn) {
     const error = form.querySelector(".error");
     error.textContent = "";
     button.disabled = true;
+    if (form === action) $("#cancel").disabled = true;
     try {
       await fn(Object.fromEntries(new FormData(form)));
     } catch (err) {
       error.textContent = err.message;
     } finally {
       button.disabled = false;
+      if (form === action) $("#cancel").disabled = false;
     }
   };
 }
@@ -261,11 +209,18 @@ submit(settings, async (data) => {
   await load(true);
   notify("模型配置已保存");
 });
-submit(action, async (data) => {
+const result = $("#reset-result");
+const credentials = $("#credentials");
+const copyStatus = $("#copy-status");
+submit(action, async () => {
   const { type, user } = current;
-  if (type === "copy") {
-    await copyCode($("output").textContent);
-    dialog.close();
+  if (type === "password") {
+    const { password } = await api(type, { id: user.id });
+    if (!dialog.open || current?.user !== user) return;
+    credentials.value = "用户名：" + user.name + "\n密码：" + password;
+    action.hidden = true;
+    result.hidden = false;
+    $("#copy").focus();
     return;
   }
   await api(type, { id: user.id, banned: user.status !== "banned" });
@@ -273,34 +228,37 @@ submit(action, async (data) => {
   notify("已" + $("#confirm").textContent);
   await load();
 });
-$("#new").onclick = async () => {
-  const button = $("#new");
-  button.disabled = true;
+$("#copy").onclick = async () => {
+  const request = current;
   try {
-    const { code } = await api("invite", {});
-    current = { type: "copy" };
-    $("#action .error").textContent = "";
-    $("#action h2").textContent = "邀请码已生成";
-    $("#action p").textContent =
-      "请将邀请码发给玩家本人。注册后，玩家仍可用此码登录。";
-    $("output").textContent = code;
-    $("output").hidden = false;
-    $("#cancel").textContent = "完成";
-    $("#confirm").textContent = "复制邀请码";
-    $("#confirm").classList.remove("danger");
-    $("#inviteQuery").value = $("#inviteFilter").value = "";
-    dialog.showModal();
-    await load();
-  } catch (err) {
-    notify(err.message);
-  } finally {
-    button.disabled = false;
+    await navigator.clipboard.writeText(credentials.value);
+    if (current === request) copyStatus.textContent = "已复制用户名和密码";
+  } catch {
+    if (current !== request) return;
+    credentials.focus();
+    credentials.select();
+    copyStatus.textContent = "无法自动复制，请手动复制选中的两行内容。";
   }
 };
-$("#inviteQuery").oninput = $("#inviteFilter").onchange = renderInvites;
+function clearResult() {
+  current = null;
+  credentials.value = "";
+  copyStatus.textContent = "";
+  result.hidden = true;
+  action.hidden = false;
+}
+$("#done").onclick = () => dialog.close();
+dialog.onclose = clearResult;
+window.addEventListener("pagehide", () => {
+  dialog.close();
+  clearResult();
+});
+dialog.oncancel = (e) => {
+  if ($("#confirm").disabled) e.preventDefault();
+};
 $("#cancel").onclick = () => dialog.close();
 $("#query").oninput = $("#filter").onchange = render;
-$("#inviteRefresh").onclick = $("#refresh").onclick = () =>
+$("#refresh").onclick = () =>
   load()
     .then(() => notify("列表已刷新"))
     .catch((e) => notify(e.message));

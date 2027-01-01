@@ -1,76 +1,139 @@
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 
-// Single local instance. Keep registration and retirement of a code atomic.
 export function openAccounts(dir) {
-  const db = new DatabaseSync(join(dir, "accounts.sqlite"));
-  db.exec(`
-    PRAGMA foreign_keys=ON;
-    PRAGMA busy_timeout=5000;
-    PRAGMA journal_mode=WAL;
-    CREATE TABLE IF NOT EXISTS invites (
-      code TEXT PRIMARY KEY, createdAt INTEGER NOT NULL,
-      status TEXT NOT NULL CHECK(status IN ('pending','used','disabled'))
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL,
-      code TEXT UNIQUE NOT NULL REFERENCES invites(code),
-      status TEXT NOT NULL CHECK(status IN ('active','banned')),
-      createdAt INTEGER NOT NULL, joinedAt INTEGER NOT NULL
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS model_settings (
-      id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL,
-      model TEXT NOT NULL, key TEXT NOT NULL
-    ) STRICT;
-  `);
-  function transaction(run) {
+  const file = join(dir, "accounts.sqlite");
+  const db = new DatabaseSync(file);
+  chmodSync(file, 0o600);
+  db.exec(
+    "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON",
+  );
+  const version = db.prepare("PRAGMA user_version").get().user_version;
+  if (version > 3) throw Error("账号库版本过高");
+  const keyPath = join(dir, "model.key");
+  if (!existsSync(keyPath) && version < 3)
+    writeFileSync(keyPath, randomBytes(32), { flag: "wx", mode: 0o600 });
+  const master = readFileSync(keyPath);
+  function seal(value) {
+    if (!value) return "";
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", master, iv);
+    const body = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64");
+  }
+  function unseal(value) {
+    if (!value) return "";
+    const buf = Buffer.from(value, "base64");
+    const cipher = createDecipheriv("aes-256-gcm", master, buf.subarray(0, 12));
+    cipher.setAuthTag(buf.subarray(12, 28));
+    return Buffer.concat([
+      cipher.update(buf.subarray(28)),
+      cipher.final(),
+    ]).toString("utf8");
+  }
+  function saveModel(url, model, key) {
+    db.prepare("INSERT OR REPLACE INTO model_settings VALUES(1,?,?,?)").run(
+      url,
+      model,
+      seal(key),
+    );
+  }
+  if (version < 3) {
+    const legacy = db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'",
+      )
+      .get();
+    const json = join(dir, "data.json");
+    const old =
+      !legacy && existsSync(json) ? JSON.parse(readFileSync(json, "utf8")) : {};
+    if (legacy) {
+      const backup = file + ".v02-" + Date.now();
+      db.prepare("VACUUM INTO ?").run(backup);
+      chmodSync(backup, 0o600);
+    }
     db.exec("BEGIN IMMEDIATE");
     try {
-      run();
-      db.exec("COMMIT");
+      const users = legacy
+        ? db.prepare("SELECT * FROM users ORDER BY rowid").all()
+        : (old.users || [])
+            .filter((u) => old.invites || u.joinedAt || u.status === "active")
+            .reverse();
+      db.exec(`
+        DROP TABLE IF EXISTS users;
+        DROP TABLE IF EXISTS invites;
+        CREATE TABLE users (
+          id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, salt TEXT, hash TEXT,
+          status TEXT NOT NULL CHECK(status IN ('active','banned')),
+          createdAt INTEGER NOT NULL, joinedAt INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS model_settings (
+          id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL, model TEXT NOT NULL, key TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE administrator (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL) STRICT;
+      `);
+      const reserved = new Set(users.map((u) => u.name));
+      const used = new Set();
+      for (const u of users) {
+        let name = u.name;
+        for (let i = 2; used.has(name); i++) {
+          const suffix = "_" + i;
+          name = u.name.slice(0, 12 - suffix.length) + suffix;
+          if (reserved.has(name)) used.add(name);
+        }
+        used.add(name);
+        db.prepare("INSERT INTO users VALUES(?,?,NULL,NULL,?,?,?)").run(
+          u.id,
+          name,
+          u.status,
+          u.createdAt,
+          u.joinedAt ?? u.createdAt,
+        );
+      }
+      const m = db.prepare("SELECT * FROM model_settings").get() ?? old.model;
+      saveModel(
+        m?.url ?? "https://api.deepseek.com",
+        m?.model ?? "deepseek-chat",
+        m?.key ?? "",
+      );
+      db.exec("PRAGMA user_version=3; COMMIT");
     } catch (e) {
       db.exec("ROLLBACK");
       throw e;
     }
-  }
-  const addInvite = db.prepare("INSERT INTO invites VALUES (?,?,?)");
-  const addUser = db.prepare("INSERT INTO users VALUES (?,?,?,?,?,?)");
-  const setModel = db.prepare("INSERT OR REPLACE INTO model_settings VALUES (1,?,?,?)");
-  // Optional one-time import only from the explicitly selected data directory.
-  if (!db.prepare("SELECT id FROM model_settings").get()) {
-    const file = join(dir, "data.json");
-    const old = existsSync(file) ? JSON.parse(readFileSync(file,"utf8")) : {};
-    const rows = old.users || [];
-    const users = old.invites ? rows : rows.filter(u => u.joinedAt || u.status === "active");
-    const invites = old.invites || rows.map(u => ({
-      ...u, status: users.includes(u) ? "used" : u.status === "pending" ? "pending" : "disabled"
-    }));
-    transaction(() => {
-      for (const i of invites.slice().reverse()) addInvite.run(i.code,i.createdAt,i.status);
-      for (const u of users.slice().reverse()) addUser.run(u.id,u.name,u.code,u.status,u.createdAt,u.joinedAt ?? u.createdAt);
-      setModel.run(old.model?.url ?? "https://api.deepseek.com",old.model?.model ?? "deepseek-chat",old.model?.key ?? "");
-    });
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   }
   return {
-    model: () => db.prepare("SELECT url,model,key FROM model_settings").get(),
-    saveModel: (url, model, key) => setModel.run(url, model, key),
-    users: () => db.prepare("SELECT id,name,status,createdAt,joinedAt FROM users ORDER BY rowid DESC").all(),
-    invites: () => db.prepare(`SELECT i.*, coalesce(u.name,'') AS name
-      FROM invites i LEFT JOIN users u ON i.code=u.code ORDER BY i.rowid DESC`).all(),
-    invite: code => db.prepare("SELECT * FROM invites WHERE code=?").get(code),
-    issue: code => addInvite.run(code, Date.now(), "pending"),
-    player: id => db.prepare("SELECT * FROM users WHERE id=?").get(id),
-    byCode: code => db.prepare("SELECT * FROM users WHERE code=?").get(code),
-    register: u => transaction(() => {
-      addUser.run(u.id,u.name,u.code,u.status,u.createdAt,u.joinedAt);
-      db.prepare("UPDATE invites SET status='used' WHERE code=? AND status='pending'").run(u.code);
-    }),
-    change: (u, status) => transaction(() => {
-      if (status === "deleted") {
-        db.prepare("DELETE FROM users WHERE id=?").run(u.id);
-        db.prepare("UPDATE invites SET status='disabled' WHERE code=?").run(u.code);
-      } else db.prepare("UPDATE users SET status=? WHERE id=?").run(status,u.id);
-    }),
+    close: () => db.close(),
+    admin: () => db.prepare("SELECT salt,hash FROM administrator").get(),
+    setAdmin: (salt, hash) =>
+      db.prepare("INSERT INTO administrator VALUES(1,?,?)").run(salt, hash),
+    model: () => {
+      const m = db.prepare("SELECT url,model,key FROM model_settings").get();
+      return { ...m, key: unseal(m.key) };
+    },
+    saveModel,
+    users: () =>
+      db
+        .prepare(
+          "SELECT id,name,status,createdAt,joinedAt FROM users ORDER BY rowid DESC",
+        )
+        .all(),
+    player: (id) => db.prepare("SELECT * FROM users WHERE id=?").get(id),
+    byName: (name) => db.prepare("SELECT * FROM users WHERE name=?").get(name),
+    register: (id, name, salt, hash, now) =>
+      db
+        .prepare("INSERT INTO users VALUES(?,?,?,?,'active',?,?)")
+        .run(id, name, salt, hash, now, now),
+    reset: (id, salt, hash) =>
+      db
+        .prepare("UPDATE users SET salt=?,hash=? WHERE id=?")
+        .run(salt, hash, id),
+    change: (u, status) =>
+      status === "deleted"
+        ? db.prepare("DELETE FROM users WHERE id=?").run(u.id)
+        : db.prepare("UPDATE users SET status=? WHERE id=?").run(status, u.id),
   };
 }

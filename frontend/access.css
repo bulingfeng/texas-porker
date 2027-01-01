@@ -49,16 +49,111 @@
   background: var(--color-primary);
   color: white;
 }
-.gate .guest-entry {
-  margin: 14px auto 0;
-  color: var(--color-primary);
-  font-weight: 600;
+.gate .brand {
+  font-size: 22px;
+  gap: 10px;
+}
+.gate label {
+  display: block;
+  margin-top: 18px;
+}
+.gate .mode-picker {
+  width: min(100%, 440px);
+  padding: clamp(22px, 5vw, 36px);
+  border-radius: 22px;
+  box-shadow: 0 20px 60px #243b7312;
+}
+.mode-picker h1 {
+  margin: 30px 0 20px;
+}
+.mode-option {
+  width: 100%;
+  border: 1px solid var(--model-check-border);
+  gap: 14px;
+  padding: 18px 15px;
+  margin: 12px 0;
+  text-align: left;
+  border-radius: var(--model-check-radius);
+  background: white;
+}
+.mode-option:disabled {
+  opacity: var(--model-check-busy-opacity);
+}
+.mode-picker [role="alert"] {
+  color: var(--model-check-alert);
+}
+.mode-option:hover,
+.mode-option:focus-visible {
+  border-color: var(--color-primary);
+  background: #f8faff;
+}
+.mode-option div {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 650;
+}
+.mode-option small {
+  display: block;
+  font-size: var(--model-check-hint-size);
+  font-weight: 400;
+  color: var(--model-check-hint);
+  margin-top: 6px;
+  line-height: 1.5;
+}
+.mode-option span {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--model-check-icon-bg);
+  color: var(--model-check-icon);
+}
+.mode-option.friends span {
+  background: #def7ed;
+  color: #08775e;
+}
+.mode-option span svg:not(.avatar) {
+  width: 26px;
+  height: 26px;
+}
+.switch-account {
+  margin: 20px auto 0;
+  color: var(--color-muted);
 }
 .gate .guest-room {
-  width: min(100%, 480px);
-  max-height: none;
+  width: min(100%, 420px);
 }
-.guest-room h3 button {
-  font-size: 14px;
+.gate .guest-room p {
+  margin-bottom: 16px;
+}
+@media (max-width: 440px) {
+  .mode-option {
+    padding: 14px 10px;
+    gap: 10px;
+  }
+  .mode-option small {
+    font-size: var(--model-check-mobile-hint-size);
+  }
+  .mode-option span {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.auth-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+  color: var(--color-muted);
+}
+.auth-switch button {
   color: var(--color-primary);
+  font-weight: 600;
+  padding: 6px;
+}
+.gate form > p {
+  line-height: 1.6;
+  margin-bottom: 20px;
 }

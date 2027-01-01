@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)));
 const { version, ...groups } = read("./tokens.json");
 if (version !== read("../package.json").version)
@@ -36,6 +36,11 @@ const css =
 const headings = {
   palette: "基础色",
   color: "界面语义色",
+  nav: "顶部导航",
+  "empty-seat": "好友桌空座",
+  waiting: "等待与发牌",
+  reset: "后台密码重置与复制反馈",
+  "model-check": "客户端模型检查与提示",
   player: "玩家身份与状态",
   action: "行动按钮",
   table: "牌桌与花色",
@@ -54,11 +59,29 @@ const guide = Object.keys(groups)
           name = variable(id);
         let sample = "";
         if (value.startsWith("#")) sample = "background:" + value;
-        else if (group === "space")
+        else if (key.endsWith("size")) sample = "font-size:" + value;
+        else if (key.endsWith("weight")) sample = "font-weight:" + value;
+        else if (key.endsWith("radius"))
+          sample = "background:var(--color-primary);border-radius:" + value;
+        else if (
+          group === "space" ||
+          key.endsWith("gap") ||
+          key.endsWith("padding")
+        )
           sample = "width:" + value + ";background:var(--color-primary)";
+        else if (
+          (group === "nav" || group === "waiting") &&
+          !key.endsWith("-shadow")
+        )
+          sample =
+            "background:var(--color-selected);border:1px solid var(--color-primary);" +
+            (key.endsWith("width")
+              ? "height:18px;width:calc(" + value + " / 3)"
+              : "width:24px;height:calc(" + value + " / 2)");
         else if (group === "radius")
           sample = "background:var(--color-primary);border-radius:" + value;
-        else if (group === "shadow") sample = "box-shadow:" + value;
+        else if (group === "shadow" || key.endsWith("-shadow"))
+          sample = "box-shadow:" + value;
         else if (group === "font")
           sample =
             "font-" +
@@ -75,7 +98,9 @@ const guide = Object.keys(groups)
           '<div><i style="' +
           sample +
           '">' +
-          (group === "font" ? "Aa" : "") +
+          (group === "font" || key.endsWith("size") || key.endsWith("weight")
+            ? "Aa"
+            : "") +
           "</i><span><code>" +
           name +
           "</code><small>" +
@@ -87,16 +112,20 @@ const guide = Object.keys(groups)
     return "<h2>" + headings[group] + "</h2><section>" + cells + "</section>";
   })
   .join("");
-const template = new URL("./guide.html", import.meta.url);
-const html = existsSync(template) && readFileSync(template, "utf8")
-  .replaceAll("@version", version)
-  .replace("@css", css)
-  .replace("@guide", guide);
+const html =
+  existsSync(new URL("./guide.html", import.meta.url)) &&
+  readFileSync(new URL("./guide.html", import.meta.url), "utf8")
+    .replaceAll("@version", version)
+    .replace("@css", css)
+    .replace("@guide", guide);
+if (!process.argv.includes("--check"))
+  mkdirSync(new URL("../public/assets/", import.meta.url), { recursive: true });
 for (const [file, content] of [
   ["./tokens.css", css],
+  ["../public/assets/tokens.css", css],
   ["../public/design-tokens.html", html],
 ]) {
-  if (content === false) continue;
+  if (!content) continue;
   const path = new URL(file, import.meta.url);
   if (process.argv.includes("--check")) {
     if (readFileSync(path, "utf8") !== content)

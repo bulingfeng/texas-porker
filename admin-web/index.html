@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PocketLab · 管理后台</title>
+    <link rel="stylesheet" href="/assets/tokens.css" />
     <link rel="stylesheet" href="/admin/admin.css" />
     <script defer src="/admin/admin.js"></script>
   </head>
@@ -32,7 +33,6 @@
         <small>管理后台</small>
         <nav>
           <a href="#users" data-icon="users">用户管理</a>
-          <a href="#invites" data-icon="ticket">邀请用户</a>
           <a href="#model" data-icon="model">模型设置</a>
         </nav>
         <button id="logout" data-icon="logout">退出登录</button>
@@ -58,13 +58,13 @@
           </div>
           <div class="panel">
             <div class="tools">
-              <h2>已注册用户</h2>
+              <h2>用户列表</h2>
               <div class="search" data-icon="search">
                 <input
                   id="query"
                   type="search"
-                  placeholder="搜索用户昵称"
-                  aria-label="搜索用户昵称"
+                  placeholder="搜索账号"
+                  aria-label="搜索账号"
                 />
               </div>
               <select id="filter" aria-label="用户状态">
@@ -84,7 +84,7 @@
               <table>
                 <thead>
                   <tr>
-                    <th>用户</th>
+                    <th>登录账号</th>
 
                     <th>状态</th>
                     <th>注册时间</th>
@@ -96,61 +96,6 @@
             </div>
             <div id="empty" class="empty" hidden>
               <i data-icon="users"></i>
-              <h2></h2>
-              <p></p>
-            </div>
-            <footer></footer>
-          </div>
-        </section>
-        <section id="invites" hidden>
-          <div class="title">
-            <h1>邀请用户</h1>
-            <button id="new" class="primary" data-icon="plus">
-              生成邀请码
-            </button>
-          </div>
-          <div class="hint" data-icon="ticket">
-            每个邀请码仅供一人使用。玩家填写昵称完成注册后，才会出现在用户管理中。
-          </div>
-          <div class="panel">
-            <div class="tools">
-              <h2>邀请记录</h2>
-              <div class="search" data-icon="search">
-                <input
-                  id="inviteQuery"
-                  type="search"
-                  placeholder="搜索邀请码或昵称"
-                  aria-label="搜索邀请码或昵称"
-                />
-              </div>
-              <select id="inviteFilter" aria-label="邀请状态">
-                <option value="">全部状态</option>
-                <option value="pending">待使用</option>
-                <option value="used">已注册</option>
-                <option value="disabled">已失效</option>
-              </select>
-              <button
-                id="inviteRefresh"
-                title="刷新邀请记录"
-                aria-label="刷新邀请记录"
-                data-icon="refresh"
-              ></button>
-            </div>
-            <div class="scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>邀请码</th>
-                    <th>状态</th>
-                    <th>注册用户</th>
-                    <th>生成时间</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-            <div class="empty" hidden>
-              <i data-icon="ticket"></i>
               <h2></h2>
               <p></p>
             </div>
@@ -194,13 +139,22 @@
       <form id="action">
         <h2></h2>
         <p></p>
-        <output hidden></output>
         <p class="error" role="alert"></p>
         <div class="actions">
           <button type="button" id="cancel">取消</button
           ><button class="primary" id="confirm"></button>
         </div>
       </form>
+      <section id="reset-result" hidden>
+        <h2>密码重置成功</h2>
+        <p>请将以下信息发给本人。关闭后无法再次查看新密码。</p>
+        <textarea id="credentials" rows="2" aria-label="用户名和新密码" readonly autocomplete="off" spellcheck="false"></textarea>
+        <p id="copy-status" role="status"></p>
+        <div class="actions">
+          <button id="done">关闭</button>
+          <button id="copy" class="primary">复制用户名和密码</button>
+        </div>
+      </section>
     </dialog>
     <div role="status" id="toast" hidden></div>
   </body>

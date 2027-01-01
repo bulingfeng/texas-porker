@@ -5,23 +5,23 @@ English · [简体中文](README.zh-CN.md)
 PocketLab is a browser-based Texas Hold’em practice table for solo play and small games with friends and family. It uses virtual chips. The game interface is in Simplified Chinese.
 
 - **Practice** at a six-seat table with up to five bots. The first hand opens on a sample flop. Choose **下一手** for a fresh deal or **牌桌设置** to adjust bot difficulty.
-- **Play with friends** in a real-time room. Choose human players only or let bots fill empty seats.
-- **Review decisions** in **牌局记录**. Replay a hand, select hands for local odds simulations, or explore **数据分析** and **课程教学**. The coach runs in the browser without an external API key.
+- **Play with friends** in a human-only room. Sign in to host. Friends can join as guests using the room link.
+- **Review decisions** under 数据分析 → 牌局记录. Filter by date, replay a hand or select hands for local simulations.
 
 ## Run with Docker Compose
 
 Install Git and Docker Desktop, or Docker Engine with the Compose plugin. Start Docker and make sure port 8080 is free. Docker builds the app and sets up SQLite automatically.
 
 ```sh
-git clone https://github.com/bulingfeng/texas-porker.git
+git clone --branch v0.3.0 https://github.com/bulingfeng/texas-porker.git
 cd texas-porker
 docker compose up -d --build --wait
 docker compose ps
 ```
 
-Open [the player app](http://localhost:8080). Choose **访客组局** to host or join a game without registering. The full practice table requires a personal invite code. The [legacy API health check](http://localhost:8080/api/health) should return `{"ok":true}`.
+Open the [player app](http://localhost:8080) and choose 立即注册. Use 1–12 case-sensitive English letters and a nonblank password of 1–64 characters. Check [legacy API health](http://localhost:8080/api/health).
 
-## v0.2.0 administration and accounts
+## v0.3.0 administration and accounts
 
 On the host computer, open [the admin panel](http://localhost:8080/admin/). Retrieve the randomly generated password from the repository root. Keep the output private.
 
@@ -29,9 +29,9 @@ On the host computer, open [the admin panel](http://localhost:8080/admin/). Retr
 docker compose exec -T rooms cat /app/data/admin-password
 ```
 
-1. Generate a personal code under **邀请用户** and share it privately. A player appears in **用户管理** only after choosing a nickname and registering. The same code is their login credential.
-2. Use **用户管理** to search, ban, unban or delete accounts. Banning or deleting an account disconnects its sessions. Deletion retires the code permanently. Account bans cannot identify anonymous guests.
-3. **模型设置** saves the endpoint, model and API key. A blank key keeps the existing one. The app makes no external inference calls. Protect the volume as configuration is stored locally without encryption.
+Save the admin password before signing in. The first successful sign-in removes the file. Upgrades retain the previous admin password.
+1. Invite codes expire on upgrade. Existing users keep their IDs and ban status. Duplicate names receive suffixes such as _2. Reset each old account under 用户管理 and privately share the six-digit password shown once. Resets, bans and deletions disconnect active sessions.
+2. Set the endpoint, model and key under 模型设置. A blank key retains the previous key. Solo mode checks for complete settings. Training and review run locally without external inference.
 
 ## Host a home game
 
@@ -44,18 +44,20 @@ COMPOSE_FILE=compose.yaml:compose.lan.yaml
 
 Run `docker compose up -d --build --wait`. The host keeps its local port 8080 and the player app is also published on the selected LAN address. On Windows, separate Compose files with a semicolon. Update LAN_IP and redeploy if the address changes. Admin and legacy API routes stay on the local listener. Use HTTP only on a trusted network.
 
-- Choose **访客组局** or **邀请好友** at the practice table. Select bots or human players only, enter an optional room password and choose **创建并邀请**.
-- Share the generated room link. Every new player must enter the password separately if one is set. Room links never include it. A room link is separate from a personal login code.
-- A newcomer takes over an eligible bot’s original cards, stack and result for the current hand. Turn order stays the same. If no bot is eligible, the player waits or sees a full-room notice. Seats managed for disconnected humans are reserved until the hand ends.
+- Sign in, select 真人玩, enter a nickname and optionally set a room password. Choose 确认, then 邀请好友 at the waiting table.
+- Share the link and send any password separately. Each new player verifies it. The host can deal with at least two players. Newcomers wait for the next hand.
+- Each player starts with 2,000 virtual chips per visit. Balances carry over between hands. Top-ups while waiting or after settlement do not count as winnings.
 
 ## Storage and maintenance
 
 | Data | Where it lives |
 | --- | --- |
-| Accounts, invitations, model settings and admin password | accounts.sqlite and admin-password in the accounts volume. Sign in again after a restart. |
+| Accounts, model settings and admin password verifier | accounts.sqlite and model.key in the accounts volume. Sign in again after a restart. |
 | Player profile, hand history and course progress | Browser local storage. A different browser, hostname or port has separate data. |
 | Live multiplayer rooms | Memory of the `rooms` process. Restarting it ends active games. |
 | Legacy heads-up guests, rooms and chip ledger | SQLite at `/app/data/poker.sqlite` in the `sqlite` Docker volume. Separate from browser training history. |
+
+Upgrades create an `accounts.sqlite.v02-*` snapshot that may contain old keys and codes. Protect the whole accounts volume and include model.key in backups. To roll back, stop services, preserve the current volume, restore the old snapshot and original admin-password file in a separate volume and switch to the previous code. Changes since upgrade will be lost.
 
 Run these commands from the repository root.
 
@@ -78,6 +80,6 @@ npm run dev
 
 Open [the Vite dev server](http://localhost:5173). The room service uses port 5181 and the API uses port 3000. The development admin panel is at http://localhost:5173/admin/ with its own password in .pocketlab/admin-password. The legacy local SQLite file defaults to `data/poker.sqlite`. Set `SQLITE_PATH` to use a different file.
 
-In a second terminal, run `npm test` for the automated tests and `npm run build` for type checking and the production frontend build. With Google Chrome installed, run `POKER_URL=http://localhost:5173 npm run test:browser` in a POSIX shell to test the dev server. The same test defaults to the Docker app at port 8080 when `POKER_URL` is unset.
+Run `npm test` and `npm run build` to test and build. Install Google Chrome and run `npm run test:browser` for a two-player test with isolated data.
 
 Run `npm run test:accounts` to exercise admin and player workflows with a temporary database.

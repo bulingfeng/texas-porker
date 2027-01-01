@@ -14,18 +14,73 @@
 .learn-actions {
   justify-content: space-between;
 }
-.rec-title h2,
+.analysis-head h2,
 .course-head h2 {
   margin: 0;
 }
-.rec-title button,
+.rec-title > button,
+.date-trigger,
 .report button,
 .blank button,
 .report summary {
   color: var(--color-primary);
   cursor: pointer;
 }
-.records,
+.analysis-head,
+.analysis-tabs {
+  display: flex;
+  align-items: center;
+}
+.analysis-head {
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: var(--space-4);
+}
+.analysis-tabs {
+  padding: 3px;
+  background: var(--color-canvas);
+  border-radius: var(--radius-control);
+}
+.analysis-tabs button {
+  color: var(--color-muted);
+  padding: 8px 14px;
+}
+.analysis-tabs button[aria-selected="true"] {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  box-shadow: 0 1px 4px #1534621c;
+}
+#analysis-panel .stats section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.records {
+  margin-top: var(--space-2);
+}
+.date-filter {
+  position: relative;
+}
+.date-trigger {
+  height: 36px;
+  padding-inline: 10px;
+  border: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+.date-trigger.selected {
+  border-color: #bed0ff;
+}
+.calendar {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 5;
+  width: min(304px, calc(95vw - 34px));
+  max-height: max(150px, calc(100dvh - 264px));
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 10px 32px #182a4e24;
+}
 .course-grid {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
@@ -33,13 +88,12 @@
   margin-top: var(--space-6);
   align-items: start;
 }
-.calendar,
 .syllabus {
   padding: 18px;
   background: #f9fbff;
 }
 .shortcuts {
-  margin: 15px 0;
+  margin: 0 0 8px;
   gap: 3px;
 }
 .shortcuts button {
@@ -93,7 +147,9 @@
   background: var(--color-surface);
 }
 .calendar p {
-  margin: var(--space-3) 0 0;
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-caption);
+  line-height: 1.5;
 }
 .selection {
   margin-top: 15px;
@@ -238,17 +294,12 @@
   color: var(--color-primary);
 }
 @media (max-width: 1000px) {
-  .records,
   .course-grid {
     grid-template-columns: 250px minmax(0, 1fr);
     gap: 14px;
   }
   article {
     padding: var(--space-4);
-  }
-  nav button {
-    padding: 9px var(--space-2);
-    font-size: var(--font-body);
   }
   .brand {
     font-size: 19px;
@@ -259,17 +310,11 @@
   }
 }
 @media (max-width: 760px) {
-  .records,
   .course-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .brand {
     font-size: 0;
-  }
-  nav button {
-    font-size: var(--font-caption);
-    padding-inline: 3px;
-    white-space: nowrap;
   }
   .hand-row button span:first-child {
     min-width: 0;
@@ -296,9 +341,37 @@
     padding: 10px;
   }
 }
-@media (max-width: 380px) {
-  nav .brand {
+@media (max-width: 480px) {
+  .date-trigger span {
     display: none;
+  }
+  .rec-title {
+    gap: 4px;
+  }
+  .analysis-head {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .analysis-tabs button {
+    font-size: var(--font-label);
+    padding-inline: 9px;
+  }
+  #analysis-panel .stats section {
+    padding: var(--space-3);
+  }
+  .analysis-head h2 {
+    font-size: 18px;
+  }
+  .rec-title > button {
+    font-size: var(--font-label);
+    padding-inline: 4px;
+  }
+  .rec-list > .rec-flex:first-child {
+    flex-wrap: wrap;
+  }
+  .hand-row button span:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 .course {

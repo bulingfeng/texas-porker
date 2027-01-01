@@ -5,7 +5,7 @@ import { WebSocketServer } from "ws";
 import { createRooms } from "./rooms.js";
 const port = Number(process.env.PORT || 5181);
 let connect, allowed;
-const { api, session, identity } = accessControl((token) => {
+const { api, session, identity, isGuest, roomLimited } = accessControl((token) => {
   for (const socket of ws.clients)
     if (socket.token === token) socket.terminate();
 });
@@ -78,7 +78,13 @@ ws.on("connection", (socket, req) => {
   socket.on("message", (data) => {
     try {
       if (!session(req)) return socket.terminate();
-      c.receive(JSON.parse(data));
+      const msg = JSON.parse(data);
+      if (msg?.cmd === "create" && isGuest(socket.token))
+        return send({ error: "请先登录再创建房间" });
+      if ((msg?.cmd === "join" || msg?.cmd === "create") && roomLimited(socket.token))
+        return send({ error: "进房过于频繁，请稍后重试" });
+      if (msg?.cmd === "create") delete msg.level;
+      c.receive(msg);
     } catch (e) {
       send({ error: e.message });
     }
@@ -98,10 +104,18 @@ setInterval(() => {
 http.listen(port, process.env.ROOM_HOST || "127.0.0.1", () => {
   const actual = http.address().port;
   const base = "http://127.0.0.1:" + actual;
-  const publicURL = process.env.ROOM_PUBLIC_URL ? new URL(process.env.ROOM_PUBLIC_URL) : null;
-  allowed = ["127.0.0.1:" + actual, "localhost:" + actual,
-    "localhost:5173", "127.0.0.1:5173", "localhost:8080", "127.0.0.1:8080",
-    publicURL?.host, ...(process.env.ROOM_ALLOWED_HOSTS || "").split(",").map(h => h.trim())
+  const publicURL = process.env.ROOM_PUBLIC_URL
+    ? new URL(process.env.ROOM_PUBLIC_URL)
+    : null;
+  allowed = [
+    "127.0.0.1:" + actual,
+    "localhost:" + actual,
+    "localhost:5173",
+    "127.0.0.1:5173",
+    "localhost:8080",
+    "127.0.0.1:8080",
+    publicURL?.host,
+    ...(process.env.ROOM_ALLOWED_HOSTS || "").split(",").map((h) => h.trim()),
   ].filter(Boolean);
   connect = createRooms(publicURL?.origin || "");
   console.log("PocketLab", base, base + "/admin/");

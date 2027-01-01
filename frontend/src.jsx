@@ -3,8 +3,9 @@ import Access from "./Access.jsx";
 import { createRoot } from "react-dom/client";
 import {
   Spade,
+  Bot,
+  Users,
   ChartNoAxesCombined,
-  History,
   Settings2,
   Plus,
   Minus,
@@ -42,7 +43,7 @@ import "./design/tokens.css";
 import { version } from "./package.json";
 import "./style.css";
 import Players from "./Players";
-import Records from "./Records";
+import Analysis from "./Records";
 import Course from "./Course";
 import "./learn.css";
 import Profile, { loadProfile } from "./Profile";
@@ -245,7 +246,105 @@ function advice(g) {
       : "可以免费过牌，也可以下注争取价值。")
   );
 }
-import { Join, Lobby, useRoom, invite } from "./Room";
+import {
+  Join,
+  Lobby,
+  WaitingTable,
+  useRoom,
+  PointDetails,
+  SessionTotal,
+  HandResult,
+} from "./Room";
+function ModePicker({ onSelect, leave }) {
+  const [checking, setChecking] = state(false);
+  const [error, setError] = state("");
+  const request = useRef(null);
+  effect(() => () => request.current?.abort(), []);
+  function choose(mode) {
+    request.current?.abort();
+    onSelect(mode);
+  }
+  async function train() {
+    if (checking) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setError("");
+    setChecking(true);
+    try {
+      const response = await fetch("/api/model-status", {
+        cache: "no-store",
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(10000),
+        ]),
+      });
+      if (!response.ok) throw Error();
+      const { configured } = await response.json();
+      if (controller.signal.aborted) return;
+      if (typeof configured !== "boolean") throw Error();
+      if (configured) onSelect("");
+      else setError("请先在管理后台的「模型设置」中配置模型 API。");
+    } catch {
+      if (!controller.signal.aborted)
+        setError("暂时无法检查模型配置，请检查网络后重试。");
+    } finally {
+      if (!controller.signal.aborted) setChecking(false);
+    }
+  }
+  return (
+    <div className="gate">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mode-title"
+        className="mode-picker"
+      >
+        <div className="brand">
+          <span>
+            <Spade fill="currentColor" />
+          </span>
+          PocketLab
+        </div>
+        <h1 id="mode-title">选择玩法</h1>
+        <button className="mode-option" disabled={checking} onClick={train}>
+          <span>
+            <Bot />
+          </span>
+          <div>
+            和机器人玩
+            <small>
+              {checking ? "正在检查模型配置…" : "进入训练桌，随时练习"}
+            </small>
+          </div>
+          <ChevronRight />
+        </button>
+        {error && <div role="alert">{error}</div>}
+        <button
+          className="mode-option friends"
+          onClick={() => choose("好友房间")}
+        >
+          <span>
+            <Users />
+          </span>
+          <div>
+            真人玩<small>创建或加入房间，和亲友一起玩</small>
+          </div>
+          <ChevronRight />
+        </button>
+        <button
+          className="switch-account"
+          onClick={() => {
+            request.current?.abort();
+            leave();
+          }}
+        >
+          退出登录
+        </button>
+      </section>
+    </div>
+  );
+}
+
 function App({ user, leave }) {
   const handsKey = "pocketHands:" + user.id;
   const [profile, setProfile] = state(() => loadProfile(user));
@@ -256,7 +355,11 @@ function App({ user, leave }) {
       start((history[0]?.id || 0) + 1, config, true),
     ),
     [page, P] = state(0),
-    [modal, M] = state(invite ? "好友房间" : ""),
+    [modal, M] = state(() =>
+      new URLSearchParams(location.search).get("room")
+        ? "好友房间"
+        : "选择玩法",
+    ),
     [draft, D] = state(config),
     [localPaused, U] = state(false),
     [amount, A] = state(null),
@@ -269,15 +372,25 @@ function App({ user, leave }) {
       A(null);
     },
     () => {
-      M("");
+      M(user.guest ? "" : "选择玩法");
       P(0);
       A(null);
     },
+    user.guest,
   );
   const { room, send } = live;
+  const closeModal = () => {
+    if (modal === "好友房间" && !room) {
+      if (location.search)
+        window.history.replaceState(null, "", location.pathname);
+      live.setError("");
+      M("选择玩法");
+    } else M("");
+  };
   const g = room?.game || localGame;
   const paused = room ? room.paused : localPaused;
-  const lobby = room && (!room.game || modal === "房间成员");
+  const lobby = room && modal === "房间成员";
+  const previewRoom = !room && modal === "好友房间";
   const togglePause = () => (room ? send("pause") : U(!paused));
   const saved = useRef("");
   effect(() => {
@@ -374,21 +487,25 @@ function App({ user, leave }) {
           (100 * played.filter((h) => h.stats[k]).length) / played.length,
         ) + "%"
       : "—";
+  if (modal === "选择玩法" && !room)
+    return <ModePicker onSelect={M} leave={leave} />;
   if (user.guest && !room) {
     return (
       <div className="gate">
         <section className="dialog guest-room">
-          <h3>好友房间<div className="spacer" />
+          <h3>
+            好友房间
+            <div className="spacer" />
             <button onClick={leave}>返回登录</button>
           </h3>
-          <Join live={live} profile={profile} />
+          <Join live={live} profile={profile} guest={user.guest} />
         </section>
       </div>
     );
   }
   return (
     <>
-      <header>
+      <header inert={previewRoom}>
         <nav>
           <div className="brand">
             <span>
@@ -396,33 +513,43 @@ function App({ user, leave }) {
             </span>
             PocketLab <small className="release">v{version}</small>
           </div>
-          {(user.guest ? ["牌桌"] : ["牌桌", "牌局记录", "数据分析", "课程教学"]).map((s, i) => {
-            let Icon = [Layers, History, ChartNoAxesCombined, GraduationCap][i];
-            return (
-              <button
-                key={s}
-                className={i === page ? "selected" : ""}
-                onClick={() => P(i)}
-              >
-                <Icon />
-                {s}
-              </button>
-            );
-          })}
-          <div className="spacer" />
-          <button title="牌桌设置" onClick={() => settings()}>
-            <Settings2 />
-          </button>
-          <button
-            className="profile"
-            onClick={user.guest ? () => M("房间成员") : editProfile}
-            aria-label="编辑个人资料"
-            title={profile.bio || "编辑个人资料"}
-          >
-            <Avatar i={profile.avatar} />
-            <span>{user.guest ? room.members.find(m => m.me)?.name : profile.name}</span>
-            <ChevronDown />
-          </button>
+          <div className="nav-pages">
+            {(user.guest ? ["牌桌"] : ["牌桌", "数据分析", "课程教学"]).map(
+              (s, i) => {
+                let Icon = [Layers, ChartNoAxesCombined, GraduationCap][i];
+                return (
+                  <button
+                    key={s}
+                    aria-current={i === page ? "page" : undefined}
+                    className={i === page ? "selected" : ""}
+                    onClick={() => P(i)}
+                  >
+                    <Icon />
+                    {s}
+                  </button>
+                );
+              },
+            )}
+          </div>
+          <div className="nav-tools">
+            <button title="牌桌设置" onClick={() => settings()}>
+              <Settings2 />
+            </button>
+            <button
+              className="profile"
+              onClick={editProfile}
+              aria-label="编辑个人资料"
+              title={profile.bio || "编辑个人资料"}
+            >
+              <Avatar i={profile.avatar} />
+              <span>
+                {user.guest
+                  ? room.members.find((m) => m.me)?.name
+                  : profile.name}
+              </span>
+              <ChevronDown />
+            </button>
+          </div>
         </nav>
       </header>
       {room && page !== 0 && room.game?.turn === 0 && (
@@ -435,7 +562,16 @@ function App({ user, leave }) {
           {live.error} ×
         </div>
       )}
-      {!page ? (
+      {previewRoom ? (
+        <WaitingTable live={live} Avatar={Avatar} preview={profile} />
+      ) : !page && room && !room.game ? (
+        <WaitingTable
+          openPoints={() => M("我的积分")}
+          live={live}
+          Avatar={Avatar}
+          invite={() => M("房间成员")}
+        />
+      ) : !page ? (
         <main className={focus ? "focus" : ""}>
           <section className="game">
             <div className="toolbar">
@@ -449,15 +585,18 @@ function App({ user, leave }) {
               <span>
                 第 {g.id} 手{g.demo ? " · 示例" : ""}
               </span>
+              {room && <SessionTotal room={room} open={() => M("我的积分")} />}
               <div className="spacer" />
-              <button
-                title="邀请好友"
-                className="invite"
-                onClick={() => M(room ? "房间成员" : "好友房间")}
-              >
-                <UserPlus />
-                <span>邀请好友</span>
-              </button>
+              {room && (
+                <button
+                  title="邀请好友"
+                  className="invite"
+                  onClick={() => M("房间成员")}
+                >
+                  <UserPlus />
+                  <span>邀请好友</span>
+                </button>
+              )}
               <Players
                 game={g}
                 room={room}
@@ -514,9 +653,9 @@ function App({ user, leave }) {
                   <button
                     className={"seat s" + i}
                     key={i}
-                    onClick={() => M(room ? "房间成员" : "好友房间")}
+                    onClick={() => settings(i)}
                   >
-                    <UserPlus /> 空座
+                    {room ? <UserPlus /> : <Settings2 />} 空座
                   </button>
                 ) : (
                   <div
@@ -581,27 +720,18 @@ function App({ user, leave }) {
                 ),
               )}
             </div>
-            <div className="actions">
-              {done ? (
+            <div className={done && room ? "actions room-result" : "actions"}>
+              {done && room ? (
+                <HandResult
+                  openPoints={() => M("我的积分")}
+                  live={live}
+                  invite={() => M("房间成员")}
+                />
+              ) : done ? (
                 <>
-                  <b>{room ? g.result : displayResult(g.result, profile)}</b>
-                  <button
-                    className="primary"
-                    onClick={() =>
-                      room
-                        ? room.host &&
-                          (room.members.length > 1 || room.level != null)
-                          ? send("start")
-                          : M("房间成员")
-                        : reset()
-                    }
-                  >
-                    {room && !room.host
-                      ? "等待房主发牌"
-                      : room && room.members.length === 1 && room.level == null
-                        ? "邀请好友"
-                        : "下一手"}{" "}
-                    <ArrowRight />
+                  <b>{displayResult(g.result, profile)}</b>
+                  <button className="primary" onClick={() => reset()}>
+                    下一手 <ArrowRight />
                   </button>
                 </>
               ) : paused ? (
@@ -742,58 +872,53 @@ function App({ user, leave }) {
                 AI 教练
               </h3>
               <p>{advice(g)}</p>
-              {!user.guest && <button onClick={() => P(2)}>
-                查看数据分析 <ChevronRight />
-              </button>}
+              {!user.guest && (
+                <button onClick={() => P(1)}>
+                  查看数据分析 <ChevronRight />
+                </button>
+              )}
             </div>
           </aside>
         </main>
       ) : (
         <article>
-          {page === 3 ? (
+          {page === 2 ? (
             <Course user={user} Cards={Cards} play={() => P(0)} />
-          ) : page === 1 ? (
-            <Records history={history} show={show} Cards={Cards} />
           ) : (
-            <>
-              <h2>数据分析</h2>
-              {page === 2 && (
-                <>
-                  <div className="stats">
-                    {[
-                      "已完成手数",
-                      "自愿入池率 VPIP",
-                      "翻牌前加注率 PFR",
-                      "净赢筹码",
-                    ].map((s, i) => (
-                      <section key={s}>
-                        {s}
-                        <h2>
-                          {
-                            [
-                              history.length,
-                              metric("vpip"),
-                              metric("pfr"),
-                              fmt(history.reduce((s, h) => s + h.net, 0)),
-                            ][i]
-                          }
-                        </h2>
-                      </section>
-                    ))}
-                  </div>
-                  <p>
-                    入池率和加注率仅统计从翻牌前开始的牌局，已排除开场示例牌局。
-                  </p>
-                  <h3>值得复盘的行动</h3>
-                  <p>
-                    翻牌后用高牌跟注超过半池的下注共{" "}
-                    {history.filter((h) => h.stats.chase).length}{" "}
-                    手。需结合听牌和赔率判断是否合理。
-                  </p>
-                </>
-              )}
+            <Analysis history={history} show={show} Cards={Cards}>
+              <div className="stats">
+                {[
+                  "已完成手数",
+                  "自愿入池率 VPIP",
+                  "翻牌前加注率 PFR",
+                  "净赢筹码",
+                ].map((s, i) => (
+                  <section key={s}>
+                    {s}
+                    <h2>
+                      {
+                        [
+                          history.length,
+                          metric("vpip"),
+                          metric("pfr"),
+                          fmt(history.reduce((s, h) => s + h.net, 0)),
+                        ][i]
+                      }
+                    </h2>
+                  </section>
+                ))}
+              </div>
+              <p>
+                入池率和加注率仅统计从翻牌前开始的牌局，已排除开场示例牌局。
+              </p>
+              <h3>值得复盘的行动</h3>
+              <p>
+                翻牌后用高牌跟注超过半池的下注共{" "}
+                {history.filter((h) => h.stats.chase).length}{" "}
+                手。需结合听牌和赔率判断是否合理。
+              </p>
               {history
-                .filter((h) => page === 1 || h.stats.chase)
+                .filter((h) => h.stats.chase)
                 .map((h) => (
                   <button className="entry" key={h.id} onClick={() => show(h)}>
                     第 {h.id} 手 <span>{h.time}</span>
@@ -810,26 +935,28 @@ function App({ user, leave }) {
               <button className="primary" onClick={() => P(0)}>
                 返回牌桌
               </button>
-            </>
+            </Analysis>
           )}
         </article>
       )}
       {(modal || lobby) && (
-        <div className="mask" onClick={() => M("")}>
+        <div className="mask" onClick={closeModal}>
           <section className="dialog" onClick={(e) => e.stopPropagation()}>
             <h3>
               {lobby ? "房间成员与邀请" : modal}
               <div className="spacer" />
-              {(!room || room.game) && (
-                <button onClick={() => M("")}>
+              {modal !== "好友房间" && (
+                <button aria-label="关闭" onClick={closeModal}>
                   <X />
                 </button>
               )}
             </h3>
             {lobby ? (
               <Lobby live={live} Avatar={Avatar} close={() => M("")} />
+            ) : modal === "我的积分" && room ? (
+              <PointDetails live={live} close={closeModal} />
             ) : modal === "好友房间" ? (
-              <Join live={live} profile={profile} />
+              <Join live={live} profile={profile} guest={user.guest} />
             ) : modal === "编辑个人资料" ? (
               <Profile
                 user={user}
@@ -864,9 +991,7 @@ function App({ user, leave }) {
                     ))}
                   </div>
                 ))}
-                <p>
-                  点击「邀请好友」创建真人房间。重新开训练桌会放弃未完成的牌局。
-                </p>
+                <p>重新开训练桌会放弃未完成的牌局。</p>
                 <button
                   className="primary"
                   disabled={draft.every((x) => x == null)}

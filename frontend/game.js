@@ -49,7 +49,7 @@ export function score(c) {
 export const type = (c) =>
   c.length < 5 ? +(rank(c[0]) === rank(c[1])) : Math.floor(score(c) / 15 ** 5);
 export const pot = (g) => g.p.reduce((s, p) => s + p.total, 0);
-export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false) {
+export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false, balances) {
   let fixed = demo
     ? "As Ks 7h 2d Qh Qc Ad Jd 9c 3c 8d 9s Kh 8s 4c".split(" ")
     : [];
@@ -62,9 +62,10 @@ export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false) {
   }
   deck.unshift(...fixed);
   let p = names.map((name, i) => ({
-    name,
+    name: balances ? "座位" + (i + 1) : name,
     cards: deck.splice(0, 2),
-    money: 2000,
+    startingMoney: balances?.[i] ?? 2000,
+    money: balances?.[i] ?? 2000,
     level: seats[i - 1],
     out: i > 0 && seats[i - 1] == null,
     bet: 0,
@@ -92,6 +93,7 @@ export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false) {
   g.logs.push({ r: 0 });
   pay(g, sb, 10, "小盲");
   pay(g, bb, 20, "大盲");
+  if (balances) return advance(g, bb);
   g.turn = next(bb);
   if (demo) {
     for (let [i, b] of [
@@ -119,11 +121,13 @@ export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false) {
 }
 function pay(g, i, b, a) {
   let p = g.p[i];
+  const blind = a === "小盲" || a === "大盲";
+  b = Math.min(b, p.money);
   p.money -= b;
   p.total += b;
   p.bet += b;
   p.last = p.money ? a : "全下";
-  g.logs.push({ i, a: p.last, b });
+  g.logs.push({ i, a: blind ? a : p.last, b });
 }
 function flop(g) {
   g.street++;
@@ -165,7 +169,7 @@ function finish(g) {
   g.result = Object.entries(wins)
     .map(([s, n]) => s + " +" + n)
     .join(" · ");
-  g.net = g.p[0].money - 2000;
+  g.net = g.p[0].money - g.p[0].startingMoney;
   g.turn = -1;
   g.show = active.length > 1;
   g.logs.push({ r: 4, a: g.result });
@@ -201,11 +205,19 @@ export function act(old, target) {
       g.min = Math.max(g.min, raise);
     }
   }
+  g.logs.at(-1).due = Math.min(due, old.p[i].money);
   p.done = true;
+  return advance(g, i);
+}
+function advance(g, i) {
   while (true) {
     let active = g.p.filter((p) => !p.out);
     if (active.length === 1) return finish(g);
     let can = active.filter((p) => p.money);
+    // If the big blind was short and nobody else can act, only the actual
+    // outstanding wager needs a response. Otherwise the full blind applies.
+    if (can.length === 1 && !g.street)
+      g.high = Math.max(...active.map((p) => p.bet));
     for (let k = 1; k <= 6; k++) {
       let j = (i + k) % 6,
         x = g.p[j];
