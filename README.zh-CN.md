@@ -1,284 +1,173 @@
-# PocketLab 德州扑克训练室
+# PocketLab 德州扑克
 
 [English](README.md) · 简体中文
 
-PocketLab 是一款在浏览器中运行的德州扑克游戏，适合独自练习，也适合和家人、朋友一起组局。界面使用简体中文，游戏使用虚拟筹码。
+**朋友发了邀请链接？** 和房主连上同一个 Wi-Fi，打开链接，填昵称就能入座。有房间密码就问房主。你不用安装任何东西。
 
-- **单人训练**　六人桌最多有五名 AI 对手。第一手从示例翻牌局面开始，点击「下一手」即可重新发牌。你可以在「牌桌设置」中调整 AI 难度。
-- **好友组局**　登录后创建真人房间，亲友可以凭链接作为访客加入。
-- **牌局复盘**　在「数据分析」的「牌局记录」中按日期筛选、回看或勾选多手牌进行本地模拟。
+**想自己开一桌？** 选一台电脑运行游戏，玩的时候保持开机。你可以先学规则、独自和机器人练习，或和亲友一起玩（每桌共 2～6 人）。全程使用虚拟积分。
 
-## 两种服务器部署方式
+## 1. 下载游戏
 
-任选一条路线。两者都提供完整玩家端、管理后台、实时好友桌、旧版 API 和 SQLite，无需安装 PostgreSQL、Redis 或单独的数据库服务。玩家只需浏览器。
+1. [点击下载 PocketLab v0.3.0（ZIP）](https://github.com/bulingfeng/texas-porker/archive/refs/heads/v0.3.0.zip)。
+2. Windows 右键选「全部解压」，Mac 双击压缩包，Linux 右键选「提取到此处」。
+3. 打开解压后的文件夹，直到能同时看到 `package.json` 和 `compose.yaml`。下文的「游戏文件夹」就是这里。
 
-| 服务器 | Docker Compose | 原生运行 |
-| --- | --- | --- |
-| Windows | Docker Desktop，WSL 2 + Linux 容器 | Node.js 24，PowerShell |
-| macOS | Docker Desktop，按芯片选择安装包 | Node.js 24，终端 |
-| Linux | Docker Engine 和 Compose 插件 | Node.js 24，Bash |
+已经安装过？沿用原文件夹和启动方式，直接看第 4 步。换文件夹或换启动方式，可能会找不到原来的账号。
 
-默认都占用本机 8080 端口，数据各自独立。切换方式不会自动迁移账号。下文假设从新目录开始，已有项目请直接进入仓库根目录并先备份。
+## 2. 选一种启动方式
 
-### 1. 获取 v0.3.0 代码
+第一次使用，建议选 **A 直接运行**。电脑已经装好 Docker 就选 **B**。只展开适合你的一项。
 
-- **Windows** 安装 [Git for Windows](https://git-scm.com/download/win)，重新打开 PowerShell。
-- **macOS** 在终端运行 `git --version`，按提示安装开发者命令行工具。
-- **Linux** 以下命令以 Ubuntu / Debian 为例，先安装 Git 和下载工具。
+复制命令时，**一次复制一行，按回车，等它运行完再输入下一行**。第一次下载需要一点时间。
 
-```bash
-sudo apt update
-sudo apt install -y git curl ca-certificates xz-utils
-```
+<details>
+<summary><b>A · Windows 直接运行</b></summary>
 
-三个平台执行以下命令。其余命令都在含有 `compose.yaml` 和 `package.json` 的目录执行。
-
-```sh
-git clone --branch v0.3.0 https://github.com/bulingfeng/texas-porker.git
-cd texas-porker
-```
-
-## 方式 A · Docker 部署
-
-### Windows
-
-在受支持的 Windows 10/11 上开启虚拟化。以管理员身份打开 PowerShell，首次安装 WSL 时运行 `wsl --install`，按提示重启，然后运行 `wsl --update`。按照 [Docker Windows 安装指南](https://docs.docker.com/desktop/setup/install/windows-install/)安装并启动 Docker Desktop，选择 WSL 2 后端及 Linux 容器。回到普通 PowerShell，进入项目目录。Windows Server 不支持 Docker Desktop，可选择下面的原生方式，或在 Linux 虚拟机中按 Linux 步骤部署。
-
-### macOS
-
-运行 `uname -m`。如果输出为 `arm64`，选择 Apple Silicon 包，`x86_64` 选择 Intel 包。按 [Docker macOS 安装指南](https://docs.docker.com/desktop/setup/install/mac-install/)安装，打开 Docker.app，等待引擎就绪。
-
-### Linux
-
-按发行版指南配置 Docker 官方软件源，参见 [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) 或 [Debian](https://docs.docker.com/engine/install/debian/)。完成软件源配置后运行以下命令。若当前用户没有 Docker 权限，后续每条 `docker` 命令前加 `sudo`。
-
-```bash
-sudo apt update
-sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
-```
-
-### 三个平台通用的启动与管理命令
-
-```sh
-docker version
-docker compose version
-docker compose up -d --build --wait
-docker compose ps
-```
-
-首次运行会下载镜像、构建并初始化两个持久卷。确认 web、api、rooms 均在运行，再打开 [玩家端](http://127.0.0.1:8080/)。可以关闭终端，Docker 引擎需保持运行。
-
-| 操作 | 命令 |
-| --- | --- |
-| 查看日志 | `docker compose logs --tail=100 web rooms api` |
-| 停止并保留数据 | `docker compose stop` |
-| 再次启动 | `docker compose up -d --wait` |
-| 重启 | `docker compose restart` |
-| 更新 | 备份后执行 `git pull --ff-only`，再执行 `docker compose up -d --build --wait` |
-
-## 方式 B · 直接在系统上运行
-
-建议使用最新 Node.js 24.x 和随附的 npm。原生模式在一个 Node 进程中提供构建后的网页、后台、房间和旧版接口，无需 Docker、WSL 或 Nginx。以普通用户运行，安装时保留开发依赖供构建使用。
-
-### Windows · PowerShell
-
-从 [Node.js 下载页](https://nodejs.org/en/download)选择 24.x Windows 安装包，勾选 npm 和 PATH，安装后重新打开 PowerShell。进入项目目录，执行下列命令。`npm.cmd` 可避免 PowerShell 脚本执行策略影响。
+1. 在 [Node.js 下载页](https://nodejs.org/en/download)选择 **24.x、Windows、.msi**，双击安装包，按默认选项安装。
+2. 打开游戏文件夹，点击顶部地址栏，输入 `powershell`，按回车。
+3. 在弹出的窗口里运行以下命令。
 
 ```powershell
-node -v
-npm.cmd -v
 npm.cmd run setup
 npm.cmd run build
 npm.cmd start
 ```
 
-### macOS · Terminal
+看到 `PocketLab http://127.0.0.1:8080` 就好了。**不要关这个窗口**，接着看第 3 步。
 
-从 [Node.js 下载页](https://nodejs.org/en/download)安装 24.x 的 macOS .pkg，或在已有版本管理器中选择 24.x。重新打开终端并进入项目目录。
+</details>
+
+<details>
+<summary><b>A · Mac 直接运行</b></summary>
+
+1. 在 [Node.js 下载页](https://nodejs.org/en/download)选择 **24.x、macOS、.pkg**，双击安装包，按提示安装。
+2. 在访达里右键点击游戏文件夹，选「在文件夹位置新建终端窗口」。如果没看到，展开「服务」菜单。
+3. 在终端里运行以下命令。
 
 ```bash
-node -v
-npm -v
 npm run setup
 npm run build
 npm start
 ```
 
-### Linux · Bash
+看到 `PocketLab http://127.0.0.1:8080` 就好了。**不要关这个窗口**，接着看第 3 步。
 
-已有 Node.js 24 可直接执行第二段。以下示例将 [Node.js 24 官方二进制包](https://nodejs.org/dist/latest-v24.x/)安装到当前用户目录，适用于 x86_64 或 ARM64 的 Ubuntu / Debian。先确认目标目录未被其他软件占用。
+</details>
 
-```bash
-(
-  set -eu
-  case "$(uname -m)" in
-    x86_64) arch=x64 ;;
-    aarch64|arm64) arch=arm64 ;;
-    *) echo "Unsupported architecture"; exit 1 ;;
-  esac
-  cd "$(mktemp -d)"
-  base=https://nodejs.org/dist/latest-v24.x
-  curl -fsSLO "$base/SHASUMS256.txt"
-  file=$(awk -v suffix="linux-$arch.tar.xz" 'index($2,suffix) {print $2; exit}' SHASUMS256.txt)
-  test -n "$file"
-  curl -fsSLO "$base/$file"
-  grep -F "  $file" SHASUMS256.txt | sha256sum -c -
-  mkdir -p "$HOME/.local/node24"
-  tar -xJf "$file" -C "$HOME/.local/node24" --strip-components=1
-)
-export PATH="$HOME/.local/node24/bin:$PATH"
-```
+<details>
+<summary><b>A · Linux 直接运行（以 Ubuntu 24.04 桌面版为例）</b></summary>
 
-若使用上面的安装方式，将最后一行追加到 `~/.bashrc` 供后续终端使用。确认 `node -v` 显示 v24.x。
+打开游戏文件夹，在空白处右键选「在终端中打开」。已安装 Node.js 24 可跳过第一行。若提示输入电脑密码，输入后按回车，屏幕上不会显示密码。
 
 ```bash
+sudo snap install node --classic --channel=24/stable
 node -v
-npm -v
 npm run setup
 npm run build
 npm start
 ```
 
-### 原生方式的日常使用
+`node -v` 应显示 `v24` 开头的版本号。看到 `PocketLab http://127.0.0.1:8080` 后保持窗口开启，继续第 3 步。[其他 Linux 系统安装 Node.js](https://nodejs.org/en/download)。
 
-看到 `PocketLab http://127.0.0.1:8080` 后访问玩家端。终端显示日志，保持窗口开启。按 Ctrl+C 停止，再次运行只需 `npm start`。升级前停服并备份，然后依次执行 `git pull --ff-only`、`npm run setup`、`npm run build` 和 `npm start`。Windows 下用 `npm.cmd`。
+</details>
 
-可选环境变量 `PORT` 更改端口，`NATIVE_DATA` 指定空的专用目录或已有原生数据库目录。切勿指向主目录或代码目录。以下示例使用 8090 和独立数据目录。每次启动都需使用相同设置。
+<details>
+<summary><b>B · 用 Docker 启动（Windows、Mac、Linux）</b></summary>
 
-```powershell
-$env:PORT = "8090"
-$env:NATIVE_DATA = Join-Path $HOME "PocketLabData"
-npm.cmd start
-```
+只看自己系统对应的一行。
 
-```bash
-PORT=8090 NATIVE_DATA="$HOME/PocketLabData" npm start
-```
-
-## 首次访问与管理员密码
-
-在服务器本机访问 [玩家端](http://127.0.0.1:8080/)、[管理后台](http://127.0.0.1:8080/admin/) 和 [健康检查](http://127.0.0.1:8080/api/health)。健康检查应返回 `{"ok":true}`。自定义端口时把 8080 换成实际值。
-
-在第二个终端进入项目目录，按部署方式读取随机初始密码。**首次登录前请将它保存到密码管理器，登录成功后文件会自动删除。** 配置了 NATIVE_DATA 时请替换下面的 native-data 路径。
-
-| 部署方式 | 命令 |
+| 系统 | 安装并打开命令窗口 |
 | --- | --- |
-| Docker | `docker compose exec -T rooms cat /app/data/admin-password` |
-| Windows 原生 | `Get-Content .\native-data\accounts\admin-password` |
-| macOS / Linux 原生 | `cat native-data/accounts/admin-password` |
+| Windows 10/11 | 安装并打开 [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)，按提示启用 WSL 2 并使用 Linux 容器。打开游戏文件夹，在地址栏输入 `powershell`，按回车。Windows Server 请用方式 A。 |
+| Mac | 在「关于本机」查看芯片。M 系列选 Apple Silicon，Intel 选 Intel。安装并打开 [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/)，右键游戏文件夹，选「在文件夹位置新建终端窗口」。 |
+| Ubuntu 24.04 | 在游戏文件夹里右键打开终端。首次安装依次运行 `sudo apt update`、`sudo apt install -y docker.io docker-compose-v2`、`sudo systemctl enable --now docker`。[其他 Linux 系统](https://docs.docker.com/engine/install/)。 |
 
-1. 玩家在「立即注册」创建账号，用户名为 1～12 个英文字母，区分大小写。密码为 1～64 个字符且不能全为空白。旧邀请码停用，管理员可在「用户管理」为旧账号重置六位数字密码，重名账号会追加 _2 等后缀。重置、禁玩和删除会断开该账号的连接。
-2. 「和机器人玩」会检查后台「模型设置」的地址、模型名及密钥。留空密钥会保留原值。训练和复盘在本地计算，不调用外部推理。真人房间无需配置模型。
-
-## 开启家庭局域网访问
-
-仅在可信家庭网络使用。当前是明文 HTTP，请勿做公网端口映射。默认只监听本机。查询服务器所连家庭网络的 IPv4，将下面的 192.168.1.100 换成该地址。
-
-| 系统 | 查询地址 |
-| --- | --- |
-| Windows | PowerShell 运行 `ipconfig`，查看正在使用的 WLAN 或以太网适配器 |
-| macOS | 系统设置 → 网络 → 已连接网络 → 详细信息 → TCP/IP |
-| Linux | `ip -4 addr show scope global`，选择实际网卡，忽略 docker0 和虚拟网桥 |
-
-### Docker
-
-编辑仓库根目录的 `.env`，保留其他配置。按平台选择一段，不要同时填写两段。
-
-**Windows · PowerShell**
-
-```dotenv
-LAN_IP=192.168.1.100
-COMPOSE_FILE=compose.yaml;compose.lan.yaml
-```
-
-**macOS / Linux**
-
-```dotenv
-LAN_IP=192.168.1.100
-COMPOSE_FILE=compose.yaml:compose.lan.yaml
-```
-
-执行 `docker compose up -d --build --wait`。关闭局域网访问时移除以上两行，再执行同一命令。地址变化后更新配置并重新运行。
-
-### 原生启动
-
-按 Ctrl+C 停止原进程。原生模式从终端环境取值，不自动读取 Docker 的 .env。使用本机实际拥有的 10.x、172.16～31.x 或 192.168.x 私网地址。
-
-**Windows · PowerShell**
-
-```powershell
-$env:LAN_IP = "192.168.1.100"
-npm.cmd start
-```
-
-停止后执行 `Remove-Item Env:LAN_IP`，再用 `npm.cmd start` 恢复仅本机访问。
-
-**macOS / Linux**
-
-```bash
-LAN_IP=192.168.1.100 npm start
-```
-
-停止后直接运行 `npm start` 恢复仅本机访问。
-
-### 验证
-
-另一台设备连接同一网络并打开 `http://192.168.1.100:8080/`。后台、管理 API、旧版 API 和 /ws 在局域网入口应返回 403。房主登录后选「真人玩」，输入昵称和可选密码，确认后点击「邀请好友」。链接使用服务器地址，口令单独分享。访客无需注册。两人入座后房主发牌，中途加入等下一手。每次入桌初始 2,000 分，补分不计盈亏。
-
-## 备份与恢复
-
-先结束牌局并停服。重启会清除会话和临时房间。个人资料、课程和牌局记录由玩家浏览器保存，切换主机名、端口或浏览器后相互独立。服务器备份不含这些记录。
-
-保存整个账号目录，包括 accounts.sqlite 和 model.key。仅复制数据库会导致模型密钥无法解密。旧版升级快照 accounts.sqlite.v02-* 可能含旧密钥和邀请码。限制备份访问权限，不要上传到 Git。
-
-### Docker · Windows / macOS / Linux
-
-账号在 accounts 卷，旧版牌局数据库在 sqlite 卷。先创建空的备份目录，重复备份前移走旧文件。以下命令在项目根目录执行。Windows 使用 PowerShell，macOS / Linux 使用终端。
-
-先创建私有备份目录。macOS 或 Linux 执行 `mkdir -p "$HOME/PocketLabBackups"` 和 `chmod 700 "$HOME/PocketLabBackups"`。Windows 执行 `New-Item -ItemType Directory -Force "$HOME/PocketLabBackups"`，通过文件夹属性 → 安全，将访问权限限制为服务运行账号。
+等 Docker 启动完，Windows 和 Mac 运行下面这行。
 
 ```sh
-docker compose stop
-docker compose run --rm -T --no-deps --user root -v "${HOME}/PocketLabBackups:/backup" rooms tar -czf /backup/rooms.tgz -C /app/data .
-docker compose run --rm -T --no-deps --user root -v "${HOME}/PocketLabBackups:/backup" api tar -czf /backup/api.tgz -C /app/data .
-docker compose up -d --wait
+docker compose up -d --build --wait
 ```
 
-恢复时使用新目录和独立 Compose 项目名，在主目录的 PocketLabBackups 下放入这两个归档，确保默认端口空闲。先构建，再还原到空卷。若沿用以下示例项目名，后续管理命令也要带 `-p pocketrestore`。不要对需保留的卷执行 `docker compose down -v`。
-
-```sh
-docker compose -p pocketrestore build
-docker compose -p pocketrestore run --rm -T --no-deps --user root -v "${HOME}/PocketLabBackups:/backup:ro" rooms tar -xzf /backup/rooms.tgz -C /app/data
-docker compose -p pocketrestore run --rm -T --no-deps --user root -v "${HOME}/PocketLabBackups:/backup:ro" api tar -xzf /backup/api.tgz -C /app/data
-docker compose -p pocketrestore up -d --wait
-```
-
-### 原生方式
-
-按 Ctrl+C 停服后，完整复制 native-data 或指定的 NATIVE_DATA。默认目录含 accounts 子目录和旧版 poker.sqlite。以下示例要求目标目录尚不存在。
-
-**Windows · PowerShell**
-
-```powershell
-New-Item -ItemType Directory -Force backups
-Copy-Item -Recurse .\native-data .\backups\native-copy
-```
-
-**macOS / Linux**
+Ubuntu 运行这一行。
 
 ```bash
-mkdir -p backups
-cp -a native-data backups/native-copy
+sudo docker compose up -d --build --wait
 ```
 
-恢复时先把现有 native-data 移到安全位置，再把备份复制回原位置。Windows 执行 `Copy-Item -Recurse .\backups\native-copy .\native-data`，macOS / Linux 执行 `cp -a backups/native-copy native-data`。启动后验证原账号能登录再清理旧副本。
+命令运行完、没有报错，就可以继续第 3 步。可以关掉命令窗口，保持 Docker 运行。
 
-## 常见问题与验证
+</details>
 
-- **端口冲突**　先停止另一个实例，或按原生配置修改 PORT。请勿让多个进程共用同一数据目录。
-- **局域网无法连接**　确认 IP、端口、同一子网及路由器未启用客户端隔离。检查 Windows 专用网络、macOS 防火墙或 Linux 防火墙，仅允许可信子网访问玩家端口。
-- **原生启动失败**　检查 Node 版本和目录权限，重新执行 setup 和 build。不要跨系统复制 node_modules。Windows 下将数据放在仅运行账号可访问的本地目录。
-- **开发与测试**　`npm run dev` 供开发调试使用，玩家入口为 5173，开发账号保存在 .pocketlab。构建后执行 `npm test` 和 `node --test tests/native.test.mjs`。需要局域网测试时显式设置 TEST_LAN_IP。安装 Chrome 后可运行 `npm run test:browser` 和 `npm run test:accounts`。
+## 3. 打开游戏
 
-验证范围包括 macOS 上的 Docker Compose、macOS 原生运行，以及 Linux 容器内的 Node.js 24 直接运行。Windows 和独立 Linux 主机尚未实机验收。
+在刚才那台电脑上打开 [http://127.0.0.1:8080](http://127.0.0.1:8080/)。看到「登录组局」就说明启动成功了。点击「立即注册」，用户名只用英文字母，最多 12 个。
+
+- **第一次玩**　选「新手学打牌」，跟着示例打一手，学会看大小盲和算积分。
+- **和亲友玩**　只有真人入座，不会用机器人补位。先按下方说明开启家庭网络访问。
+- **自己练习**　选「和机器人玩」。只有你一名真人。如果提示配置模型，展开下面的后台说明。
+
+<details>
+<summary><b>怎么让家人的手机加入？</b></summary>
+
+1. 手机和电脑连同一个家庭网络。只在可信网络使用，不要把游戏开放到公网。
+2. 找到电脑的 IPv4 地址。Windows 运行 `ipconfig`，看正在连接的网卡。Mac 打开「系统设置 → 网络 → 当前连接 → 详细信息 → TCP/IP」。Linux 运行 `hostname -I`，选家庭网络的地址。
+3. 先结束牌局。方式 A 按 Ctrl+C 停止，方式 B 保持 Docker 开启。把下面的 `192.168.1.100` 换成刚查到的地址，**只运行对应的一行**。
+
+| 启动方式 | 在游戏文件夹里运行 |
+| --- | --- |
+| A · Windows | `$env:LAN_IP="192.168.1.100"; npm.cmd start` |
+| A · Mac / Linux | `LAN_IP=192.168.1.100 npm start` |
+| B · Windows | `$env:LAN_IP="192.168.1.100"; docker compose -f compose.yaml -f compose.lan.yaml up -d --wait` |
+| B · Mac | `LAN_IP=192.168.1.100 docker compose -f compose.yaml -f compose.lan.yaml up -d --wait` |
+| B · Ubuntu | `sudo env LAN_IP=192.168.1.100 docker compose -f compose.yaml -f compose.lan.yaml up -d --wait` |
+
+4. 用手机打开 `http://192.168.1.100:8080/`，记得也换掉示例地址。看到登录页就可以了。
+5. 房主在电脑上选「真人玩」，填昵称，按需设密码，点「确认 → 邀请好友」。把链接发给亲友，房间密码另发。至少两人入座后，房主点「开始发牌」。
+
+</details>
+
+<details>
+<summary><b>怎么进管理后台、设置机器人？</b></summary>
+
+在游戏文件夹里另开一个命令窗口。选对应的一行查看初始密码。**先保存好密码，再登录。首次登录成功后密码文件会自动删除。**
+
+| 启动方式 | 查看初始密码 |
+| --- | --- |
+| A · Windows | `Get-Content .\native-data\accounts\admin-password` |
+| A · Mac / Linux | `cat native-data/accounts/admin-password` |
+| B · Windows / Mac | `docker compose exec -T rooms cat /app/data/admin-password` |
+| B · Ubuntu | `sudo docker compose exec -T rooms cat /app/data/admin-password` |
+
+在运行游戏的电脑上打开 [管理后台](http://127.0.0.1:8080/admin/)。点「模型设置」，填入模型服务商提供的地址、模型名和 API 密钥，保存后回到游戏。教学和真人局无需配置。
+
+</details>
+
+## 4. 下次怎么玩？
+
+先结束牌局，停止游戏会关闭房间。在原来的游戏文件夹里重新打开命令窗口。**想继续邀请亲友，请用上面的家庭网络命令启动。**
+
+| 方式 | 停止游戏 | 下次启动 |
+| --- | --- | --- |
+| A · Windows | Ctrl+C | `npm.cmd start` |
+| A · Mac / Linux | Ctrl+C | `npm start` |
+| B · Windows / Mac | `docker compose stop` | `docker compose up -d --wait` |
+| B · Ubuntu | `sudo docker compose stop` | `sudo docker compose up -d --wait` |
+
+<details>
+<summary><b>打不开游戏怎么办？</b></summary>
+
+- 找不到 `package.json` 或 `compose.yaml`？回到第 1 步，打开能看到这两个文件的文件夹，再从那里打开命令窗口。
+- 找不到 `npm` 或 `docker`？安装完成后关闭并重新打开命令窗口。使用 Docker 时，确认 Docker 已启动。
+- 提示 `8080` 被占用？先试着打开游戏，可能已经启动。不要同时启动 A 和 B。
+- 手机打不开？别把 `127.0.0.1` 发给朋友。检查手机是否连了访客 Wi-Fi，电脑地址是否变化，防火墙是否允许家庭网络访问游戏。
+
+</details>
+
+<details>
+<summary><b>怎么备份或换新版？</b></summary>
+
+先停游戏。用 A 就把游戏文件夹里的 `native-data` 整个复制到安全位置。用 B 请按 [Docker 备份与恢复步骤](https://github.com/bulingfeng/texas-porker/blob/45d9480e24eaa26118169e90295a9b5171c4de3f/README.zh-CN.md#备份与恢复)操作。课程进度和牌局记录存在浏览器里，清除网站数据会丢失这些记录。
+
+更新时，把新版 ZIP 解压到临时文件夹。将里面的文件复制到原游戏文件夹，替换同名文件，保留原来的 `native-data` 和 `.env`（如果有）。按第 2 步原来的方式重新运行安装和启动命令，确认原账号能登录。
+
+</details>
