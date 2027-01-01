@@ -162,14 +162,14 @@ export default function PositionLab({ order = false }) {
             </div>
             <div>
               {flop
-                ? "翻牌后从庄位顺时针下一位开始"
-                : "翻牌前从大盲顺时针下一位开始"}
+                ? "翻牌后从庄位顺时针方向的下一位开始"
+                : "翻牌前从大盲顺时针方向的下一位开始"}
               ，{names[first]}先行动。
               {flop
                 ? "示例中每人已投入 20，本轮依次过牌。"
                 : current.paid === 20
                   ? "无人加注，大盲可以过牌。"
-                  : `示例中无人加注，${current.name}跟注还需补 ${20 - current.paid}。`}
+                  : `示例中无人加注，${current.name}跟注还需补 ${20 - current.paid} 分。`}
             </div>
           </>
         ) : (
@@ -183,7 +183,7 @@ export default function PositionLab({ order = false }) {
             <div>
               {headsUp
                 ? "双人桌的庄家兼小盲，对手是大盲。"
-                : "D 是庄家按钮，顺时针下两位依次是小盲和大盲。"}
+                : "D 是庄家按钮，顺时针方向的下两位依次是小盲和大盲。"}
               {current.blind
                 ? `${current.name}先付 ${current.blind}，剩 ${points(2000 - current.blind)}。`
                 : `${current.name}不用付盲注，仍有 2,000。`}
