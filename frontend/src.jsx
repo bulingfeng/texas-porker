@@ -331,6 +331,11 @@ function ModePicker({ onSelect, leave }) {
           </div>
           <ChevronRight />
         </button>
+        <button className="mode-option course-entry" onClick={() => choose("新手课程")}>
+          <span><GraduationCap /></span>
+          <div>新手学打牌<small>认清大小盲，试打一手，学会算积分</small></div>
+          <ChevronRight />
+        </button>
         <button
           className="switch-account"
           onClick={() => {
@@ -489,6 +494,8 @@ function App({ user, leave }) {
       : "—";
   if (modal === "选择玩法" && !room)
     return <ModePicker onSelect={M} leave={leave} />;
+  if (modal === "新手课程" && !room && !user.guest)
+    return <article><Course key={user.id} user={user} Cards={Cards} standalone play={() => M("选择玩法")} /></article>;
   if (user.guest && !room) {
     return (
       <div className="gate">
@@ -883,7 +890,7 @@ function App({ user, leave }) {
       ) : (
         <article>
           {page === 2 ? (
-            <Course user={user} Cards={Cards} play={() => P(0)} />
+            <Course key={user.id} user={user} Cards={Cards} play={() => P(0)} />
           ) : (
             <Analysis history={history} show={show} Cards={Cards}>
               <div className="stats">

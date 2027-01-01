@@ -1,0 +1,189 @@
+.position-lab {
+  container-type: inline-size;
+  margin: var(--space-3) auto var(--space-4);
+  max-width: 680px;
+  color: var(--color-text);
+  font-size: var(--font-label);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.position-lab .pl-bar,
+.position-lab .pl-line,
+.position-lab .pl-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+.position-lab .pl-switch {
+  display: flex;
+  padding: 3px;
+  background: var(--color-canvas);
+  border-radius: var(--radius-button);
+}
+.position-lab button {
+  font-size: var(--font-label);
+  line-height: 1.2;
+  min-height: 32px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  white-space: nowrap;
+}
+.position-lab .pl-switch button {
+  flex: 1;
+  min-width: clamp(39px, 14cqw, 60px);
+  color: var(--color-muted);
+}
+.position-lab .pl-switch button[aria-pressed="true"] {
+  color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: 0 2px 6px #1a356418;
+}
+.position-lab .pl-deal,
+.position-lab .pl-line button {
+  background: var(--color-selected);
+  color: var(--action-call);
+}
+.position-lab .pl-line button {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+}
+.position-lab button svg:not(.avatar) {
+  width: 15px;
+  height: 15px;
+}
+.position-lab .pl-caption {
+  margin: var(--space-2) var(--space-1);
+  color: var(--color-muted);
+}
+.position-lab .pl-ring {
+  position: relative;
+  height: clamp(206px, 41cqw, 238px);
+  margin-block: 12px;
+}
+.position-lab .pl-ring[data-count="6"] {
+  height: clamp(258px, 44cqw, 284px);
+}
+.position-lab .pl-felt {
+  position: absolute;
+  inset: 11% 3%;
+  display: grid;
+  place-items: center;
+  border: clamp(7px, 2cqw, 12px) solid var(--table-rail);
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse,
+    var(--table-felt),
+    var(--table-felt-edge)
+  );
+  box-shadow:
+    inset 0 0 0 2px var(--table-trim),
+    inset 0 0 20px #003d3944,
+    var(--shadow-seat);
+}
+.position-lab .pl-felt::before {
+  content: "";
+  position: absolute;
+  inset: 9%;
+  border: 1px solid #ffffff38;
+  border-radius: inherit;
+}
+.position-lab .pl-center {
+  text-align: center;
+  color: var(--waiting-text);
+}
+.position-lab .pl-center span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.position-lab .pl-center span svg:not(.avatar) {
+  color: #ffdf99;
+  width: 16px;
+  height: 16px;
+}
+.position-lab .pl-center strong {
+  font-size: var(--font-display);
+  line-height: 1.15;
+}
+.position-lab .pl-player {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  transition-property: color, background-color, border-color, box-shadow;
+  flex-direction: column;
+  width: min(29%, 110px);
+  gap: 2px;
+  padding: 6px 1px;
+  color: var(--color-text);
+  border: 2px solid var(--color-surface);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-seat);
+}
+.position-lab .pl-player:hover,
+.position-lab .pl-player[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-selected);
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    var(--shadow-seat);
+}
+.position-lab .pl-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  font-weight: var(--font-bold);
+  height: 18px;
+}
+.position-lab .pl-name b,
+.position-lab .pl-number {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-round);
+  font-size: var(--font-caption);
+  font-weight: var(--font-bold);
+}
+.position-lab .pl-name b {
+  background: #ffdf99;
+  color: #69420b;
+  border: 1px solid var(--table-trim);
+}
+.position-lab .pl-number {
+  position: absolute;
+  left: -3px;
+  top: -10px;
+  border: 1px solid var(--color-surface);
+  background: var(--table-rail);
+  color: var(--color-on-primary);
+}
+.position-lab .pl-player[aria-pressed="true"] .pl-number {
+  background: var(--color-primary);
+}
+.position-lab .pl-role {
+  color: var(--color-muted);
+  font-size: var(--font-caption);
+}
+.position-lab .pl-player strong {
+  color: var(--palette-jade);
+  font-size: var(--font-body);
+}
+.position-lab .pl-guide {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-button);
+  background: var(--color-canvas);
+  line-height: 1.6;
+}
+.position-lab .pl-line {
+  margin-bottom: var(--space-1);
+}
+.position-lab .pl-line strong {
+  color: var(--action-call);
+  font-size: var(--font-body);
+}
+.position-lab .pl-line span {
+  color: var(--color-muted);
+  font-size: var(--font-caption);
+}
