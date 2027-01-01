@@ -56,3 +56,11 @@ test("九种牌型与游戏一致，损坏或陌生的进度无法跳过课程",
     { passed: ["blind"], current: "session" },
   );
 });
+
+test("新增过牌课不覆盖旧版学习进度", () => {
+  const ids = lessons.map((l) => l.id);
+  const passed = ids.filter((id) => id !== "check-or-bet");
+  const saved = { current: "ranks", passed };
+  assert.equal(ids[4], "check-or-bet");
+  assert.deepEqual(readProgress(JSON.stringify(saved), ids), saved);
+});

@@ -56,6 +56,22 @@ try {
       );
       assert.equal(actual, width, l.id + " " + width + " → " + actual);
       if (width !== 390) continue;
+      if (l.id === "check-or-bet") {
+        const decision = p.getByRole("group", { name: "你的决定" });
+        const opponent = p.getByRole("group", { name: "小林面对下注时" });
+        const results = p.locator(".course-figures b").last();
+        for (const [response, check, bet] of [
+          ["弱牌跟注", "+120", "+180"],
+          ["弱牌弃牌", "+120", "+120"],
+          ["强牌跟注", "-60", "-120"],
+        ]) {
+          await opponent.getByText(response).click();
+          await decision.getByText("过牌", { exact: true }).click();
+          assert.equal(await results.innerText(), check);
+          await decision.getByText("下注 60").click();
+          assert.equal(await results.innerText(), bet);
+        }
+      }
       if (l.id === "hand") {
         const picks = { 0: "跟注 20", 5: "跟注 40", 9: "过牌", 12: "下注 60" };
         await p
@@ -90,6 +106,17 @@ try {
       await p.getByText("重试", { exact: true }).click();
       await answers.nth(l.answer).click();
       await p.locator(".feedback.right").waitFor();
+      if (l.followUp) {
+        const progress = () => p.locator("progress").evaluate((e) => e.value);
+        assert.equal(await progress(), i);
+        const second = p.getByRole("group", { name: "练习题 2" });
+        await second.getByText("过牌摊牌").click();
+        await second.locator(".feedback.wrong").waitFor();
+        assert.equal(await progress(), i);
+        await second.getByText("下注 60").click();
+        await second.locator(".feedback.right").waitFor();
+        assert.equal(await progress(), i + 1);
+      }
     }
   }
   await p.reload();

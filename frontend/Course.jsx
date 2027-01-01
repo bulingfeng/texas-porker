@@ -7,6 +7,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { rounds, pot } from "./game.js";
+import { riverChoices } from "./river-choice.js";
 import PositionLab from "./PositionLab";
 import {
   cases,
@@ -163,7 +164,7 @@ function Hand({ Cards }) {
             ],
             [
               g.high ? "跟注 " + (g.high - hero.bet) : "过牌",
-              "过牌可以免费摊牌。这个示例要练习主动下注，请试试下注 60。",
+              "过牌也合理。这手牌过牌能净赢 120 分。再试试下注 60，看看小林愿意跟注时你能多赢多少。",
             ],
             [
               g.high ? "加注到 " + (g.high + g.min) : "下注 60",
@@ -261,6 +262,84 @@ function Session() {
     </>
   );
 }
+function RiverChoice({ Cards }) {
+  const [outcomes] = useState(riverChoices);
+  const [scenario, setScenario] = useState(0);
+  const [move, setMove] = useState(0);
+  const { check, bet } = outcomes[scenario];
+  const game = move ? bet : check;
+  return (
+    <>
+      <dl className="course-roles">
+        <div>
+          <dt>可以过牌</dt>
+          <dd>
+            你的牌有机会赢，但你觉得比你弱的牌很少会跟注。过牌能控制底池大小。如果后面还有人没行动，他们仍能下注，到时你还要再选。
+          </dd>
+        </div>
+        <div>
+          <dt>想看下一张</dt>
+          <dd>
+            比如转牌时，你手里两张红心，桌上也有两张红心，还差一张就能凑成同花。如果前面的人都过牌了，你又是最后一个行动的人，过牌就能免费等河牌。
+          </dd>
+        </div>
+        <div>
+          <dt>考虑下注</dt>
+          <dd>
+            先问自己，哪些比我弱的牌愿意跟？如果想得出几种，而且你很可能领先，可以下注争取多赢一些。
+          </dd>
+        </div>
+      </dl>
+      <p>
+        还有一种下注叫诈唬，目的是让更强的牌弃牌。如果对手跟注，你可能多亏这笔积分。刚开始练习时，想不清下注的目的，可以先过牌。
+      </p>
+      <h3>同一手河牌，两种选择</h3>
+      <p>
+        最后一张公共牌已经发完。三人各投入了 60 分，底池共 180
+        分。小林和小周都过牌了，你拿着一对 K，最后行动。你过牌就直接摊牌。
+      </p>
+      <Board Cards={Cards} cards={check.board} hole={check.p[0].cards} />
+      <Tabs
+        label="你的决定"
+        items={["过牌", "下注 60"]}
+        value={move}
+        set={setMove}
+      />
+      <p>
+        如果你下注，假设小周会弃牌。换一种小林的反应，看看结果。真实对局中你看不到对手的底牌。
+      </p>
+      <Tabs
+        label="小林面对下注时"
+        items={["弱牌跟注", "弱牌弃牌", "强牌跟注"]}
+        value={scenario}
+        set={setScenario}
+      />
+      <div aria-live="polite">
+        <Figures
+          rows={[
+            ["你共投入", game.p[0].total],
+            ["你收回", game.p[0].total + game.net],
+            ["本手盈亏", signed(game.net)],
+          ]}
+        />
+        <div className="course-explain">
+          <b>
+            过牌 {signed(check.net)} 分　下注 {signed(bet.net)} 分
+          </b>
+          <br />
+          {
+            [
+              "小林拿 K 和 Q，和你一样是一对 K。你的 A 比他的 Q 大。如果他愿意跟注，你下注就能多赢 60 分。",
+              "小林还是拿 K 和 Q，但这次不愿跟注。两人都弃牌，你多投的 60 分回到自己手里，两种选择赚得一样多。",
+              "小林手里有两张 8，加上桌上的 8，三条胜过你的一对。过牌只损失之前投入的 60 分，如果你下注而他跟注，你就会多亏 60 分。",
+            ][scenario]
+          }
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Demo({ id, Cards }) {
   const [i, set] = useState(0);
   const tabs = (label, items) => <Tabs {...{ label, items, set }} value={i} />;
@@ -333,6 +412,8 @@ function Demo({ id, Cards }) {
           </p>
         </>
       );
+    case "check-or-bet":
+      return <RiverChoice Cards={Cards} />;
     case "ranks":
       return (
         <>
@@ -458,13 +539,14 @@ export default function Course({ Cards, play, user, standalone = false }) {
       return readProgress(null, ids);
     }
   });
-  const [choice, choose] = useState(null);
+  const [choices, choose] = useState([]);
+  const [attempt, retry] = useState(0);
   const [temporary, warn] = useState(false);
   const heading = useRef(null);
   const { passed, current } = progress;
   const index = ids.indexOf(current),
     l = lessons[index];
-  const correct = choice === l.answer;
+  const questions = l.followUp ? [l, l.followUp] : [l];
   const missing = ids.slice(0, -1).find((id) => !passed.includes(id));
   function save(value) {
     update(value);
@@ -476,7 +558,7 @@ export default function Course({ Cards, play, user, standalone = false }) {
   }
   function go(id) {
     save({ ...progress, current: id });
-    choose(null);
+    choose([]);
     requestAnimationFrame(() => {
       heading.current?.focus({ preventScroll: true });
       document
@@ -485,9 +567,14 @@ export default function Course({ Cards, play, user, standalone = false }) {
       window.scrollTo(0, 0);
     });
   }
-  function answer(i) {
-    choose(i);
-    if (i === l.answer && !passed.includes(current))
+  function answer(n, i) {
+    const nextChoices = [...choices];
+    nextChoices[n] = i;
+    choose(nextChoices);
+    if (
+      questions.every((q, j) => q.answer === nextChoices[j]) &&
+      !passed.includes(current)
+    )
       save({ ...progress, passed: [...passed, current] });
   }
   const lastBasic = index === lessons.length - 2;
@@ -541,35 +628,45 @@ export default function Course({ Cards, play, user, standalone = false }) {
             {l.heading}
           </h2>
           <p>{l.text}</p>
-          <Demo key={current} id={current} Cards={Cards} />
+          <Demo key={current + attempt} id={current} Cards={Cards} />
           <div className="course-quiz">
-            <div className="course-kicker">轮到你判断</div>
-            <h3>{l.q}</h3>
-            <div className="answers">
-              {l.options.map((item, i) => (
-                <button
-                  key={item}
-                  className={choice === i ? (correct ? "right" : "wrong") : ""}
-                  aria-pressed={choice === i}
-                  onClick={() => answer(i)}
-                >
-                  {item}
-                </button>
-              ))}
+            <div className="course-kicker">
+              轮到你判断{l.followUp && " · 两题都答对即可完成"}
             </div>
-            {choice !== null && (
-              <div
-                role="status"
-                className={"feedback " + (correct ? "right" : "wrong")}
-              >
-                <b>{correct ? "答对了！" : "再想一想。"}</b>
-                {l.why}
-                {correct && !missing && (
-                  <div>
-                    基础课已完成。可以上桌试一手，或再看看「跟注值不值」。
+            {questions.map((q, n) => {
+              const choice = choices[n];
+              const correct = choice === q.answer;
+              return (
+                <div key={q.q} role="group" aria-label={"练习题 " + (n + 1)}>
+                  <h3>{q.q}</h3>
+                  <div className="answers">
+                    {q.options.map((item, i) => (
+                      <button
+                        key={item}
+                        className={
+                          choice === i ? (correct ? "right" : "wrong") : ""
+                        }
+                        aria-pressed={choice === i}
+                        onClick={() => answer(n, i)}
+                      >
+                        {item}
+                      </button>
+                    ))}
                   </div>
-                )}
-              </div>
+                  {choice !== undefined && (
+                    <div
+                      role="status"
+                      className={"feedback " + (correct ? "right" : "wrong")}
+                    >
+                      <b>{correct ? "答对了！" : "再想一想。"}</b>
+                      {q.why}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {!missing && questions.every((q, n) => choices[n] === q.answer) && (
+              <p>基础课已完成。可以上桌试一手，或再看看「跟注值不值」。</p>
             )}
             {temporary && <p>当前浏览器无法保存进度，仍可继续练习。</p>}
           </div>
@@ -577,8 +674,13 @@ export default function Course({ Cards, play, user, standalone = false }) {
             <button disabled={!index} onClick={() => go(ids[index - 1])}>
               上一课
             </button>
-            {choice !== null && (
-              <button onClick={() => choose(null)}>
+            {choices.length > 0 && (
+              <button
+                onClick={() => {
+                  choose([]);
+                  if (l.followUp) retry(attempt + 1);
+                }}
+              >
                 <RotateCcw />
                 重试
               </button>
