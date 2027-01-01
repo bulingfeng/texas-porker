@@ -23,3 +23,8 @@ frontend/design/guide.html
 *.db*
 *.pem
 *.key
+
+# Native service data and offline backups
+native-data/
+backups/
+admin-password

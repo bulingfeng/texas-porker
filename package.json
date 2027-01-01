@@ -2,6 +2,7 @@
   "name": "texas-porker",
   "private": true,
   "scripts": {
+    "start": "node --import tsx native.mjs",
     "dev": "concurrently -k \"npm:api\" \"npm:web\"",
     "api": "tsx server/main.ts",
     "web": "npm --prefix frontend run dev",
