@@ -1,9 +1,10 @@
 import React, { useRef, useState, useEffect } from "react";
 import { Copy, Users, LogOut, Play, UserPlus } from "lucide-react";
+import { BlindPicker, blindLabel } from "./BlindPicker.jsx";
 import { levels } from "./game";
 import "./room.css";
 const roomCode = () => new URLSearchParams(location.search).get("room");
-export function useRoom(onEnter, onExit, guest = false) {
+export function useRoom(onEnter, onExit) {
   const socket = useRef(null);
   const [room, setRoom] = useState(null),
     [error, setError] = useState(""),
@@ -16,7 +17,7 @@ export function useRoom(onEnter, onExit, guest = false) {
     setError("");
     setBusy(false);
     onExit();
-    if (!guest && roomCode())
+    if (roomCode())
       window.history.replaceState(null, "", location.pathname);
   }
   function enter(request) {
@@ -70,32 +71,31 @@ export function useRoom(onEnter, onExit, guest = false) {
   }
   return { room, enter, leave, error, busy, send, setError };
 }
-export function Join({ live, profile, guest = false }) {
+export function Join({ live, profile }) {
   const [locked, setLocked] = useState(false);
+  const [bigBlind, setBigBlind] = useState(20);
   const [password, setPassword] = useState("");
-  const [mode, setMode] = useState(guest || roomCode() ? "join" : "create"),
+  const [mode, setMode] = useState(roomCode() ? "join" : "create"),
     [code, setCode] = useState(roomCode() || ""),
     [name, setName] = useState(profile.name);
   return (
     <div className="room-ui">
-      {!guest && (
-        <div className="room-tabs">
-          {["create", "join"].map((s, i) => (
-            <button
-              key={s}
-              onClick={() => {
-                setMode(s);
-                setPassword("");
-                setLocked(false);
-                live.setError("");
-              }}
-              className={mode === s ? "selected" : ""}
-            >
-              {i ? "加入房间" : "创建房间"}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="room-tabs">
+        {["create", "join"].map((s, i) => (
+          <button
+            key={s}
+            onClick={() => {
+              setMode(s);
+              setPassword("");
+              setLocked(false);
+              live.setError("");
+            }}
+            className={mode === s ? "selected" : ""}
+          >
+            {i ? "加入房间" : "创建房间"}
+          </button>
+        ))}
+      </div>
       <label>
         本桌昵称
         <input
@@ -106,6 +106,7 @@ export function Join({ live, profile, guest = false }) {
       </label>
       {mode === "create" ? (
         <>
+          <BlindPicker value={bigBlind} onChange={setBigBlind} disabled={live.busy} />
           <b>是否设置房间密码？</b>
           <div className="room-tabs">
             {[false, true].map((value) => (
@@ -140,16 +141,14 @@ export function Join({ live, profile, guest = false }) {
         </>
       ) : (
         <>
-          {!guest && (
-            <label>
-              房间码或邀请链接
-              <input
-                placeholder="粘贴房间码或邀请链接"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-            </label>
-          )}
+          <label>
+            房间码或邀请链接
+            <input
+              placeholder="粘贴房间码或邀请链接"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </label>
           <label>
             房间密码
             <input
@@ -179,6 +178,7 @@ export function Join({ live, profile, guest = false }) {
         onClick={() =>
           live.enter({
             cmd: mode,
+            ...(mode === "create" ? { bigBlind } : {}),
             password,
             profile: { name: name.trim(), avatar: profile.avatar },
             code: code.trim().split("room=").pop().toLowerCase(),
@@ -412,6 +412,7 @@ export function WaitingTable({ live, Avatar, invite, openPoints, preview }) {
           <div className="felt">
             {room && (
               <div className="center" aria-live="polite">
+                <span className="waiting-blinds">盲注 {blindLabel(room.bigBlind)}</span>
                 {canDeal(room) ? (
                   <button className="primary" onClick={() => send("start")}>
                     <Play /> 开始发牌
@@ -482,6 +483,7 @@ export function Lobby({ live, Avatar, close }) {
   return (
     <div className="room-ui">
       <b>房间码 · {room.code}</b>
+      <p>小盲 / 大盲　{blindLabel(room.bigBlind)}</p>
       <div className="room-link">
         <input
           aria-label="邀请链接"
@@ -495,7 +497,7 @@ export function Lobby({ live, Avatar, close }) {
         </button>
       </div>
       <p>
-        把房间链接发给朋友。
+        朋友登录后可用链接入房。新用户需先向管理员索取注册邀请码。
         {level == null
           ? "仅真人入座。"
           : "空座由" + levels[level] + " AI 补位。"}

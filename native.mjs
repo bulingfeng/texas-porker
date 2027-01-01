@@ -5,8 +5,7 @@ import { isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRoomServer } from './frontend/room-service.js'
-import { createApp } from './server/app.ts'
-import { Store } from './server/store.ts'
+import { createHealthApp } from './server/app.ts'
 
 const lan = process.env.LAN_IP
 const requested = process.env.PORT ?? '8080'
@@ -28,7 +27,6 @@ try {
 process.umask(0o077)
 const data = resolve(process.env.NATIVE_DATA || join(import.meta.dirname, 'native-data'))
 const accounts = join(data, 'accounts')
-const poker = join(data, 'poker.sqlite')
 process.env.POCKETLAB_DATA = accounts
 // Validate the entire directory before changing permissions. A mistaken
 // NATIVE_DATA=. must not chmod the checkout, a home directory or symlinks.
@@ -55,11 +53,10 @@ for (const dir of [data, accounts]) {
 }
 for (const file of files) chmodSync(file, 0o600)
 
-const app = await createApp(new Store(poker))
+const app = await createHealthApp()
 await app.init()
-const legacy = app.getHttpServer()
-const publicApi = /^\/api\/(me|register|login|model-status|guest|leave|events)$/
-const legacyApi = /^\/api\/(health|guests|rooms(?:\/\d{6}(?:\/join)?)?)$/
+const health = app.getHttpServer()
+const publicApi = /^\/api\/(me|register|login|model-status|training|leave|events)$/
 const loopback = '127.0.0.1'
 const allowed = new Set()
 let rooms
@@ -75,12 +72,13 @@ async function listen(address, port) {
     const path = req.url.split('?')[0]
     if (upgrade) {
       if (path === '/table') return rooms
-      if (local && path === '/ws') return legacy
       return
     }
     if (!local && (/^\/(admin|ws)(\/|$)/.test(path) ||
         (path.startsWith('/api/') && !publicApi.test(path)))) return
-    return legacyApi.test(path) ? legacy : rooms
+    if (path === '/api/health') return health
+    if (path === '/ws' || path === '/api/guests' || path.startsWith('/api/rooms')) return
+    return rooms
   }
   http.on('request', (req, res) => {
     const handler = target(req, false)

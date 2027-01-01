@@ -1,3 +1,5 @@
+import { createAgent, modelEndpoint } from "./model-agent.js";
+import { createTraining } from "./training.js";
 import { openAccounts } from "./accounts.js";
 import {
   randomBytes,
@@ -21,7 +23,7 @@ const newSalt = () => randomBytes(16).toString("hex");
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export function accessControl(disconnect) {
+export function accessControl(disconnect, modelOptions) {
   const dir =
     process.env.POCKETLAB_DATA ||
     fileURLToPath(new URL("../.pocketlab/", import.meta.url));
@@ -29,6 +31,16 @@ export function accessControl(disconnect) {
   const credentials = join(dir, "admin-password");
   chmodSync(dir, 0o700);
   const db = openAccounts(dir);
+  const training = createTraining(createAgent({ model: () => db.model() }, modelOptions));
+  function configured() {
+    const { url, model, key } = db.model();
+    try {
+      modelEndpoint(url);
+      return !!model.trim() && !!key.trim();
+    } catch {
+      return false;
+    }
+  }
   if (!db.admin()) {
     if (!existsSync(credentials))
       writeFileSync(credentials, randomBytes(18).toString("base64url") + "\n", {
@@ -41,14 +53,14 @@ export function accessControl(disconnect) {
     db.setAdmin(salt, scryptSync(password, salt, 32).toString("hex"));
   }
   const attempts = new Map();
-  function limited(key) {
+  function limited(key, maximum = 10) {
     const now = Date.now();
     let item = attempts.get(key);
     if (!item || now >= item.until) {
       if (attempts.size >= 1024 && !item) return true;
       attempts.set(key, (item = { count: 0, until: now + 60000 }));
     }
-    return ++item.count > 10;
+    return ++item.count > maximum;
   }
   let pending = 0;
   async function digest(password, salt) {
@@ -73,13 +85,14 @@ export function accessControl(disconnect) {
         res.end("data: " + JSON.stringify({ error: reason }) + "\n\n");
         streams.delete(res);
       }
+    training.close(token);
     disconnect(token);
   }
-  function login(req, res, role, id, guest = false) {
+  function login(req, res, role, id) {
     revoke(cookie(req, role), "会话已结束，请重新进入");
     const token = randomBytes(32).toString("hex");
     if (id)
-      sessions.set(token, { id, role, guest, expires: Date.now() + 86400000 });
+      sessions.set(token, { id, role, expires: Date.now() + 86400000 });
     const path = role === "pl2Admin" ? "/api/admin" : "/";
     res.setHeader(
       "Set-Cookie",
@@ -95,7 +108,9 @@ export function accessControl(disconnect) {
   function session(req, role = "pl2Player") {
     const token = cookie(req, role);
     const item = sessions.get(token);
-    if (item?.role === role && item.expires > Date.now()) return token;
+    if (item?.role !== role || item.expires <= Date.now()) return;
+    if (role === "pl2Player" && db.player(item.id)?.status !== "active") return;
+    return token;
   }
   setInterval(() => {
     for (const [key, item] of attempts)
@@ -117,22 +132,17 @@ export function accessControl(disconnect) {
         const { url, model, key } = db.model();
         return reply({
           users: db.users(),
+          invites: db.invites(),
           model: { url, model, hasKey: !!key },
         });
       }
       const token = session(req);
       if (!token) return fail("请先登录", 401);
-      const { id, guest } = sessions.get(token);
+      const { id } = sessions.get(token);
       if (path === "/api/model-status") {
-        if (guest) return fail("请先登录", 403);
-        const { url, model, key } = db.model();
-        return reply({
-          configured: [url, model, key].every((v) => !!v.trim()),
-        });
+        return reply({ configured: configured() });
       }
-      const info = guest
-        ? { id, name: "访客", guest: true }
-        : { id, name: db.player(id).name };
+      const info = { id, name: db.player(id).name };
       if (path === "/api/events") {
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         res.write("data: " + JSON.stringify(info) + "\n\n");
@@ -175,6 +185,16 @@ export function accessControl(disconnect) {
     )
       return fail("请稍后再试", 429);
     switch (path) {
+      case "/api/training": {
+        const token = session(req);
+        const player = sessions.get(token);
+        if (!player) return fail("请先登录", 401);
+        if (!configured()) return fail("请在管理后台检查模型设置", 409);
+        if (limited("training:" + player.id, 120) || limited("training:global", 240)) return fail("操作过于频繁，请稍后重试", 429);
+        const game = await training.play(token, data);
+        if (!session(req)) return fail("请重新登录", 401);
+        return game ? reply(game) : fail("牌局已失效或操作无效，请重新开桌", 409);
+      }
       case "/api/admin/login": {
         if (limited("admin")) return fail("请稍后再试", 429);
         const { salt, hash } = db.admin();
@@ -193,6 +213,13 @@ export function accessControl(disconnect) {
       }
       case "/api/admin/logout":
         login(req, res, "pl2Admin", null);
+        break;
+      case "/api/admin/invite": {
+        const issued = db.issueInvite();
+        return issued ? reply(issued) : fail("暂时无法签发邀请码", 409);
+      }
+      case "/api/admin/revoke-invite":
+        if (!db.revokeInvite(field("id"))) return fail("邀请码不可撤销", 409);
         break;
       case "/api/admin/password": {
         const id = field("id");
@@ -227,29 +254,26 @@ export function accessControl(disconnect) {
         const url = field("url"),
           model = field("model"),
           key = field("key") || db.model().key;
-        if (
-          !URL.canParse(url) ||
-          !/^https?:\/\//i.test(url) ||
-          new URL(url).username ||
-          new URL(url).password ||
-          /[?#]/.test(url)
-        )
-          return fail("请填写不含凭据、查询参数的 HTTP 或 HTTPS 地址");
+        try {
+          const endpoint = modelEndpoint(url);
+          if (!field("key") && key && endpoint.href !== modelEndpoint(db.model().url).href)
+            return fail("更换模型地址时请重新填写 API Key");
+        } catch {
+          return fail("请填写允许的 HTTPS 模型服务地址");
+        }
         if (!model || !key) return fail("请填写模型名和 API Key");
         db.saveModel(url, model, key);
         break;
-      }
-      case "/api/guest": {
-        const existing = sessions.get(session(req));
-        if (existing && !existing.guest) return fail("请先退出当前账号", 409);
-        const id = existing?.id ?? randomUUID();
-        if (!existing) login(req, res, "pl2Player", id, true);
-        return reply({ id, name: "访客", guest: true });
       }
       case "/api/register":
       case "/api/login": {
         const { name, password } = data;
         const registering = path === "/api/register";
+        // Never trust a caller-controlled forwarded address. Count failures
+        // across names and codes; a successful signup refunds its own slot.
+        const buckets = ["register:" + req.socket.remoteAddress, "register:global"];
+        if (registering && (limited(buckets[0]) || limited(buckets[1], 60)))
+          return fail("注册尝试过于频繁，请稍后再试", 429);
         if (
           typeof name !== "string" ||
           !name ||
@@ -269,14 +293,19 @@ export function accessControl(disconnect) {
           ? newSalt()
           : db.byName(name)?.salt || newSalt();
         const hash = await digest(password, salt);
-        const user = db.byName(name);
         if (registering) {
-          if (user) return fail("该账号已存在", 409);
           const id = randomUUID();
-          db.register(id, name, salt, hash.toString("hex"), Date.now());
+          const status = db.register(id, name, salt, hash.toString("hex"), Date.now(), data.inviteCode);
+          if (status === "invalid") return fail("邀请码无效或已使用");
+          if (status === "duplicate") return fail("该账号已存在", 409);
+          for (const bucket of buckets) {
+            const item = attempts.get(bucket);
+            if (item?.count) item.count--;
+          }
           login(req, res, "pl2Player", id);
           return reply({ id, name });
         }
+        const user = db.byName(name);
         if (
           !user?.hash ||
           user.salt !== salt ||
@@ -300,7 +329,6 @@ export function accessControl(disconnect) {
     api,
     session,
     roomLimited: (token) => limited("room:" + sessions.get(token)?.id),
-    isGuest: (token) => sessions.get(token)?.guest,
     identity: (token) => sessions.get(token)?.id,
   };
 }

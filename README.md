@@ -100,11 +100,19 @@ When the command finishes without errors, continue to step 3. You can close the 
 
 ## 3. Open the game
 
-On the same computer, open [http://127.0.0.1:8080](http://127.0.0.1:8080/). The **登录组局** sign-in screen means it worked. Click **立即注册** to register. Use up to 12 English letters for your username.
+On the same computer, open [http://127.0.0.1:8080](http://127.0.0.1:8080/). The **登录组局** sign-in screen means it worked. Existing players can sign in as usual.
+
+**New players need a six-digit invitation code.**
+
+1. On the host computer, open the [admin panel](http://127.0.0.1:8080/admin/#invites). For the initial password, expand the admin instructions below.
+2. Choose 邀请用户 → 生成邀请码 → 复制邀请码. Send the code privately to one player. It appears only once. If lost, revoke the invitation by reference and generate a new one.
+3. The player selects 立即注册 and enters a username (1–12 English letters), password and invitation code. Registration signs them in and uses up the code.
 
 - **Learn** Choose 新手学打牌 for a guided hand, blinds and scoring.
 - **Play with friends** Only people take seats. Enable home network access below first.
 - **Practise solo** Choose 和机器人玩. You’re the only human. If prompted for model settings, open the admin instructions below.
+
+Choose the small and big blinds before starting training or creating a room. The options are **10/20** (default), **50/100** and **100/200**. Each player starts with 2,000 chips. The blinds stay fixed until you open a new table.
 
 <details>
 <summary><b>How can someone join from a phone?</b></summary>
@@ -122,12 +130,12 @@ On the same computer, open [http://127.0.0.1:8080](http://127.0.0.1:8080/). The 
 | B · Ubuntu | `sudo env LAN_IP=192.168.1.100 docker compose -f compose.yaml -f compose.lan.yaml up -d --wait` |
 
 4. On the phone, open `http://192.168.1.100:8080/` using your actual address. Look for the sign-in page.
-5. On the computer, choose 真人玩, enter a nickname and optionally set a room password. Click 确认, then 邀请好友. Send the link and password separately. With two or more people seated, the host can click 开始发牌.
+5. On the computer, choose 真人玩, enter a nickname and optionally set a room password. Click 确认, then 邀请好友. Send the link and password separately. Players must sign in or register before joining. A registration code is separate from the room password. With two or more people seated, the host can click 开始发牌.
 
 </details>
 
 <details>
-<summary><b>How do I open the admin panel and set up bots?</b></summary>
+<summary><b>How do I open the admin panel, invite players or set up bots?</b></summary>
 
 Open a second terminal in the game folder. Use the matching command to see the initial password. **Save it before signing in. The password file is deleted after the first successful login.**
 
@@ -139,6 +147,10 @@ Open a second terminal in the game folder. Use the matching command to see the i
 | B · Ubuntu | `sudo docker compose exec -T rooms cat /app/data/admin-password` |
 
 Open the [admin panel](http://127.0.0.1:8080/admin/) on the host computer. Choose 模型设置, enter your provider’s address, model name and API key, then save and return to the game. Lessons and human-only rooms don’t require these settings.
+
+DeepSeek and OpenAI work by default. Enter `https://api.deepseek.com` or `https://api.openai.com`. For other compatible services, set `MODEL_ALLOWED_HOSTS` to a comma-separated list of trusted public HTTPS hostnames before starting the server. Re-enter the key when changing the endpoint.
+
+Each bot turn sends that bot’s own cards and public table information to the provider. Usage charges may apply, including during fast-forward. If a request fails, takes longer than eight seconds, or returns an invalid move, the bot checks if possible or folds. A notice appears at the table.
 
 </details>
 

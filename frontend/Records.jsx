@@ -8,6 +8,7 @@ import {
   Check,
   ArrowRight,
 } from "lucide-react";
+import { blindLabel } from "./BlindPicker.jsx";
 import { dayKey, handDay } from "./review";
 import { start, act } from "./game";
 
@@ -114,7 +115,7 @@ function Coach({ hands, Cards, show, back, sample }) {
         return (
           <section key={id}>
             <div className="rec-flex">
-              <strong>第 {id} 手</strong>
+              <strong>第 {id} 手<small> · {blindLabel(hand.bigBlind)}</small></strong>
               <Cards cards={hand.p[0].cards} />
               <div className="spacer" />
               <button onClick={() => show(hand)}>
@@ -444,6 +445,7 @@ function Records({ history, show, Cards }) {
               <button onClick={() => show(h)}>
                 <span>
                   第 {h.id} 手{h.demo ? " · 示例" : ""}
+                  <small>盲注 {blindLabel(h.bigBlind)}</small>
                   <small>{h.time}</small>
                 </span>
                 <Cards cards={h.p[0].cards} />

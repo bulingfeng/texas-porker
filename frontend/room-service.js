@@ -4,12 +4,12 @@ import { readFile } from "node:fs/promises";
 import { WebSocketServer } from "ws";
 import { createRooms } from "./rooms.js";
 
-export function createRoomServer(isAllowed, inviteBase = "") {
+export function createRoomServer(isAllowed, inviteBase = "", modelOptions) {
   const connect = createRooms(inviteBase);
-  const { api, session, identity, isGuest, roomLimited } = accessControl((token) => {
+  const { api, session, identity, roomLimited } = accessControl((token) => {
     for (const socket of ws.clients)
       if (socket.token === token) socket.terminate();
-  });
+  }, modelOptions);
 
   const http = createServer(async (req, res) => {
     const path = req.url.split("?")[0];
@@ -80,8 +80,6 @@ export function createRoomServer(isAllowed, inviteBase = "") {
       try {
         if (!session(req)) return socket.terminate();
         const msg = JSON.parse(data);
-        if (msg?.cmd === "create" && isGuest(socket.token))
-          return send({ error: "请先登录再创建房间" });
         if ((msg?.cmd === "join" || msg?.cmd === "create") && roomLimited(socket.token))
           return send({ error: "进房过于频繁，请稍后重试" });
         if (msg?.cmd === "create") delete msg.level;

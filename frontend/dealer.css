@@ -1,0 +1,64 @@
+.dealer-rig {
+  aspect-ratio: 1;
+  user-select: none;
+}
+.dealer-rig img, .dealer-rig svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dealer-rig svg:not(.avatar) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  visibility: hidden;
+}
+.dealer-rig.dealing img { visibility: hidden; }
+.dealer-rig.dealing svg { visibility: visible; }
+.deal-flight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 44px;
+  border: 2px solid white;
+  border-radius: 4px;
+  background: repeating-linear-gradient(45deg,#ffffff30 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(-45deg,#ffffff30 0 1px,#203c7d 1px 4px);
+  box-shadow: 0 5px 9px #03182e52;
+  pointer-events: none;
+  z-index: 2;
+  will-change: transform;
+}
+.deal-flight::before {
+  content: "♠";
+  position: absolute;
+  inset: 2px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #f5dca3;
+  color: #ffdc8b;
+  font-size: 14px;
+}
+
+/* A single preparatory motion on the example flop, without a new deal. */
+@media (prefers-reduced-motion: no-preference) {
+  .dealer-rig.preparing:not(.dealing) img { visibility: hidden; }
+  .dealer-rig.preparing:not(.dealing) svg { visibility: visible; }
+  .preparing:not(.dealing) .deal-elbow {
+    transform-origin: 23.13% 70.57%;
+    animation: ready-arm 1.25s ease-in-out;
+  }
+  .preparing:not(.dealing) .deal-wrist {
+    transform-origin: 21.21% 79.9%;
+    animation: ready-wrist 1.25s ease-in-out;
+  }
+}
+@keyframes ready-arm {
+  45% { transform: rotate(-26deg); }
+}
+@keyframes ready-wrist {
+  55% { transform: rotate(-13deg); }
+}

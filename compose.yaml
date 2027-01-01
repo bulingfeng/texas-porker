@@ -19,6 +19,7 @@ services:
       ROOM_HOST: 0.0.0.0
       POCKETLAB_DATA: /app/data
       ROOM_ALLOWED_HOSTS: ${ROOM_ALLOWED_HOSTS:-}
+      MODEL_ALLOWED_HOSTS: ${MODEL_ALLOWED_HOSTS:-}
     volumes:
       - accounts:/app/data
     healthcheck:

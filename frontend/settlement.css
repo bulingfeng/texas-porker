@@ -1,0 +1,154 @@
+.playing-table .seat.folded {
+  opacity: 1;
+  filter: none;
+}
+.playing-table .folded :is(.plate,.hand) {
+  opacity: var(--player-folded-opacity);
+  filter: grayscale(.8);
+}
+.position-tags {
+  position: absolute;
+  top: calc(100% - 4px);
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.position-tags span {
+  border-radius: 6px;
+  background: #214bc4;
+  color: white;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 18px;
+  padding: 0 7px;
+  border: 1px solid white;
+  box-shadow: 0 2px 5px #10233c45;
+}
+.position-tags [data-role="D"] {
+  background: #ffda74;
+  color: #583002;
+  border-radius: 24px;
+}
+.position-tags [data-role="小"] { background: #00716b; }
+.position-tags ~ .last { top: calc(100% + 19px); }
+.playing-table .awarded .plate {
+  outline: 3px solid #ffcf60;
+  box-shadow: 0 0 0 6px #ffefb48c, 0 4px 24px #ffd85fa6;
+}
+.awarded :is(.last,.strength) {
+  background: #ffdf88;
+  color: #552d00;
+  font-weight: 750;
+}
+.settlement-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.settlement-copy {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.55;
+}
+.settlement-copy strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+}
+.settlement-copy strong svg { color: #ac6600; }
+.award-list {
+  display: flex;
+  gap: 12px;
+  overflow: auto;
+  white-space: nowrap;
+  color: #825000;
+  font-weight: 650;
+}
+.my-balance { color: #405069; }
+.my-balance b { color: #193b8e; }
+.settlement-bar button {
+  border: 1px solid var(--color-border);
+  min-height: 46px;
+  padding: 0 16px;
+  flex: none;
+  font-size: 15px;
+}
+.settlement-bar button.primary { flex: none; }
+.settlement-detail section {
+  border-radius: 12px;
+  background: #f1f5fb;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+}
+.settlement-detail section div {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.settlement-detail strong { color: #096555; }
+@media (prefers-reduced-motion: no-preference) {
+  .chip-flight {
+    position: absolute;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: #e6a021;
+    border: 3px dashed #fff3cb;
+    box-shadow: 0 2px #855314, 0 5px #f5b943, 0 7px #855314;
+    animation: training-award .85s ease-in-out both;
+    pointer-events: none;
+  }
+  @keyframes training-award {
+    from { transform: translate(var(--dx), calc(var(--dy) + 5cqh)); }
+    80% { opacity: 1; }
+    to { transform: translate(0, 0); opacity: 0; }
+  }
+}
+@media (max-width: 760px) {
+  .position-tags span { font-size: 10px; padding: 0 4px; line-height: 16px; }
+  .position-tags ~ .last { top: calc(100% + 16px); }
+  .playing-table .s0 .strength {
+    font-size: 10px;
+    left: calc(100% + 6px);
+    padding: 4px 6px;
+  }
+  .settlement-bar { flex-wrap: wrap; gap: 4px; font-size: 13px; }
+  .settlement-copy { flex-basis: 100%; line-height: 1.4; }
+  .settlement-bar button, .settlement-bar button.primary {
+    min-height: 40px;
+    flex: 1;
+    font-size: 14px;
+  }
+}
+@media (max-width: 760px) {
+  .playing-table .s3, .playing-table .s4 { top: 10.5%; }
+  .playing-table .s2 { top: 34%; }
+  .playing-table .s2 .position-tags ~ .last { top: calc(100% + 15px); }
+  .playing-table .s1, .playing-table .s5 { top: 74%; }
+  .playing-table .s1, .playing-table .s2 { left: max(15%, 52px); }
+  .playing-table .s5 { left: min(85%, 100% - 52px); }
+  .playing-table .plate { padding-right: 4px; }
+  .playing-table .s0 .strength {
+    width: max-content;
+    max-width: calc(50cqw - 62px);
+    white-space: normal;
+  }
+  .playing-table .pot .chips { display: none; }
+  .playing-table .pot { font-size: 13px; gap: 5px; }
+  .playing-table .pot b { font-size: 18px; }
+}
+.playing-table.showdown .seat:not(.s0,.folded) .hand {
+  bottom: 86%;
+}
+.playing-table.showdown .seat:not(.s0,.folded) .card {
+  font-size: min(1.65cqw, 2.6cqh);
+}
+@media (max-width: 760px) {
+  .playing-table.showdown .seat:not(.s0,.folded) .card { font-size: 9px; }
+}

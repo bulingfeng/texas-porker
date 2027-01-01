@@ -1,5 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { start, act, bot, pot, type } from "./game.js";
+import { start, act, bot, pot, type, validBlinds } from "./game.js";
 
 const BUY_IN = 2000;
 const assert = (condition, message) => {
@@ -110,6 +110,7 @@ export function createRooms(inviteBase) {
         waiting: !!g && !r.seats.includes(w),
       })),
       level: r.level,
+      bigBlind: r.bigBlind,
       game,
       playing: !!g && !g.result,
       paused: r.paused,
@@ -167,6 +168,7 @@ export function createRooms(inviteBase) {
     }
     function receive(msg) {
       const { cmd, profile, level } = msg;
+      assert(validBlinds(msg, !r && cmd === "create"), "盲注仅可在建房时选择预设档位");
       if (!r) {
         assert(cmd === "create" || cmd === "join", "请先进入房间");
         const { password = "" } = msg;
@@ -179,6 +181,7 @@ export function createRooms(inviteBase) {
           r = {
             code,
             lock: createLock(password),
+            bigBlind: msg.bigBlind ?? 20,
             level: [0, 1, 2].includes(level) ? level : null,
             version: 0,
             members: [],
@@ -262,6 +265,8 @@ export function createRooms(inviteBase) {
           seats,
           false,
           stacks,
+          undefined,
+          r.bigBlind,
         );
         g.p.forEach((p, i) => {
           p.level = i === 0 ? 1 : p.level;

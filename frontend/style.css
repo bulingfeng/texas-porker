@@ -991,49 +991,6 @@ article .primary {
     font-size: min(4.3cqw, 20px);
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .seat .hand .card {
-    animation: distribute var(--motion-deal) ease-out backwards;
-    animation-delay: calc(var(--order) * 48ms);
-  }
-  .seat .hand .card:last-child {
-    animation-delay: calc(290ms + var(--order) * 48ms);
-  }
-  .board .card:not(.empty) {
-    animation: reveal var(--motion-reveal) ease-out backwards;
-  }
-  .board .card:nth-child(1) {
-    --offset: 2.6em;
-  }
-  .board .card:nth-child(2) {
-    --offset: -0.6em;
-    animation-delay: 80ms;
-  }
-  .board .card:nth-child(3) {
-    --offset: -3.8em;
-    animation-delay: 160ms;
-  }
-  .board .card:nth-child(4) {
-    --offset: -7em;
-  }
-  .board .card:nth-child(5) {
-    --offset: -10.2em;
-  }
-}
-@keyframes distribute {
-  from {
-    opacity: 0;
-    transform: translate(calc(var(--dx) - 6cqh), var(--dy)) rotate(-55deg)
-      scale(0.5);
-  }
-}
-@keyframes reveal {
-  from {
-    opacity: 0;
-    transform: translate(var(--offset), -24cqh) rotate(-25deg) scale(0.55);
-  }
-}
-
 nav .profile {
   display: flex;
   color: inherit;

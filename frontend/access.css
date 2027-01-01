@@ -121,12 +121,6 @@
   margin: 20px auto 0;
   color: var(--color-muted);
 }
-.gate .guest-room {
-  width: min(100%, 420px);
-}
-.gate .guest-room p {
-  margin-bottom: 16px;
-}
 @media (max-width: 440px) {
   .mode-option {
     padding: 14px 10px;

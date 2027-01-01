@@ -12,6 +12,21 @@ class RuleFilter {
   }
 }
 
+// Deployed listeners expose the health probe only. The historical game and
+// its anonymous sessions stay disconnected from the invitation-only client.
+@Controller('api')
+class Health {
+  @Get('health')
+  health() { return { ok: true } }
+}
+
+@Module({ controllers: [Health] })
+class HealthModule {}
+
+export function createHealthApp() {
+  return NestFactory.create(HealthModule, { logger: ['error', 'warn'] })
+}
+
 export async function createApp(store: Store) {
   const sessions = new Map<WebSocket, { code: string; id: string }>()
   const authenticate = (header: string) => store.authenticate(header?.match(/^Bearer (.+)$/)?.[1])

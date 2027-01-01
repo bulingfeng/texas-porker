@@ -49,18 +49,21 @@ export function score(c) {
 export const type = (c) =>
   c.length < 5 ? +(rank(c[0]) === rank(c[1])) : Math.floor(score(c) / 15 ** 5);
 export const pot = (g) => g.p.reduce((s, p) => s + p.total, 0);
-export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false, balances) {
-  let fixed = demo
-    ? "As Ks 7h 2d Qh Qc Ad Jd 9c 3c 8d 9s Kh 8s 4c".split(" ")
-    : [];
-  let deck = [...ranks.slice(2)]
-    .flatMap((v) => [..."shdc"].map((s) => v + s))
-    .filter((c) => !fixed.includes(c));
+export const bigBlindOptions = Object.freeze([20, 100, 200]);
+
+// The small blind is derived, never accepted independently from a client.
+export function validBlinds(data, mayChoose) {
+  if (["smallBlind", "blinds", "sb", "bb"].some(k => Object.hasOwn(data, k))) return false;
+  return !Object.hasOwn(data, "bigBlind") || (mayChoose && bigBlindOptions.includes(data.bigBlind));
+}
+
+export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false, balances, drawIndex = (n) => Math.floor(Math.random() * n), bigBlind = 20) {
+  if (!bigBlindOptions.includes(bigBlind)) throw Error("无效的盲注档位");
+  let deck = [...ranks.slice(2)].flatMap((v) => [..."shdc"].map((s) => v + s));
   for (let i = deck.length - 1; i; i--) {
-    let j = Math.floor(Math.random() * (i + 1));
+    let j = drawIndex(i + 1);
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  deck.unshift(...fixed);
   let p = names.map((name, i) => ({
     name: balances ? "座位" + (i + 1) : name,
     cards: deck.splice(0, 2),
@@ -79,8 +82,9 @@ export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false, balances) {
     board: [],
     logs: [],
     street: 0,
-    high: 20,
-    min: 20,
+    bigBlind,
+    high: bigBlind,
+    min: bigBlind,
     stats: {},
     dealer: 0,
   };
@@ -91,29 +95,24 @@ export function start(id = 1, seats = [1, 1, 1, 1, 1], demo = false, balances) {
   g.sb = sb;
   g.bb = bb;
   g.logs.push({ r: 0 });
-  pay(g, sb, 10, "小盲");
-  pay(g, bb, 20, "大盲");
+  pay(g, sb, bigBlind / 2, "小盲");
+  pay(g, bb, bigBlind, "大盲");
   if (balances) return advance(g, bb);
   g.turn = next(bb);
   if (demo) {
-    for (let [i, b] of [
-      [1, 0],
-      [2, 60],
-      [3, 60],
-      [4, 0],
-      [5, 50],
-      [0, 40],
-    ]) {
-      if (!b) {
+    // The demo opens to three big blinds. Blinds already posted count
+    // toward that target, and each call pays only the difference.
+    for (const i of [1, 2, 3, 4, 5, 0]) {
+      if (i === 1 || i === 4) {
         p[i].out = true;
         p[i].last = "弃牌";
         g.logs.push({ i, a: "弃牌" });
-      } else pay(g, i, b, i === 2 ? "加注" : "跟注");
+      } else pay(g, i, 3 * bigBlind - p[i].bet, i === 2 ? "加注" : "跟注");
     }
     flop(g);
-    pay(g, 5, 80, "下注");
+    pay(g, 5, 4 * bigBlind, "下注");
     p[5].done = true;
-    g.high = g.min = 80;
+    g.high = g.min = 4 * bigBlind;
     g.turn = 0;
     g.demo = true;
   }
@@ -132,7 +131,7 @@ function pay(g, i, b, a) {
 function flop(g) {
   g.street++;
   g.board.push(...g.deck.splice(0, g.street === 1 ? 3 : 1));
-  g.min = 20;
+  g.min = g.bigBlind ?? 20;
   g.high = 0;
   g.logs.push({ r: g.street, cards: g.board.slice() });
   g.p.forEach((p) => {
@@ -158,16 +157,35 @@ function finish(g) {
     let winners = eligible.filter(
       (p) => !best || score([...g.board, ...p.cards]) === best,
     );
+    // Training records the exact credits from the engine, including odd chips.
+    // Combine layers with the same eligible seats, except for uncalled chips.
+    let layer;
+    if (g.payouts) {
+      const seats = eligible.map(p => g.p.indexOf(p));
+      const refund = pool.length === 1;
+      layer = g.payouts.at(-1);
+      if (refund || !layer || layer.seats.join() !== seats.join()) {
+        layer = { seats, refund, credits: {} };
+        g.payouts.push(layer);
+      }
+    }
     winners.forEach((p, j) => {
       let n =
         Math.floor(amount / winners.length) +
         (j < amount % winners.length ? 1 : 0);
+      if (layer) {
+        const seat = g.p.indexOf(p);
+        layer.credits[seat] = (layer.credits[seat] || 0) + n;
+      }
       p.money += n;
       wins[p.name] = (wins[p.name] || 0) + n;
     });
   }
   g.result = Object.entries(wins)
-    .map(([s, n]) => s + " +" + n)
+    .map(([s, n]) => {
+      const refund = g.payouts?.find(layer => layer.refund)?.credits[g.p.findIndex(p => p.name === s)];
+      return refund ? s + " +" + (n - refund) + "（退回 " + refund + "）" : s + " +" + n;
+    })
     .join(" · ");
   g.net = g.p[0].money - g.p[0].startingMoney;
   g.turn = -1;
@@ -239,6 +257,7 @@ export function bot(g) {
   let p = g.p[g.turn],
     d = p.level,
     [a, b] = p.cards.map(rank),
+    unit = (g.bigBlind ?? 20) / 2,
     cost = g.high - p.bet;
   let strength = g.street
     ? [0.22, 0.54, 0.74, 0.88, 0.93, 0.96, 0.98, 1, 1][
@@ -252,13 +271,13 @@ export function bot(g) {
     return -1;
   if (
     !p.done &&
-    g.high < 300 &&
+    g.high < 30 * unit &&
     value > 0.75 &&
     Math.random() < 0.14 + 0.15 * d
   )
     return (
       g.high +
-      Math.max(g.min, Math.round((pot(g) * (0.25 + 0.16 * d)) / 10) * 10)
+      Math.max(g.min, Math.round((pot(g) * (0.25 + 0.16 * d)) / unit) * unit)
     );
   return g.high;
 }

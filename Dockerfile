@@ -11,7 +11,7 @@ FROM node:24-bookworm-slim AS rooms
 WORKDIR /app
 COPY frontend/package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
-COPY --chown=node:node frontend/server.js frontend/room-service.js frontend/game.js frontend/rooms.js frontend/access-control.js frontend/accounts.js ./
+COPY --chown=node:node frontend/server.js frontend/room-service.js frontend/game.js frontend/rooms.js frontend/access-control.js frontend/accounts.js frontend/model-agent.js frontend/training.js ./
 COPY --chown=node:node admin-web /admin-web
 RUN mkdir -p /app/data && chown node:node /app/data && chmod 700 /app/data
 USER node

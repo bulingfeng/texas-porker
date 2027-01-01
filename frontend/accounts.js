@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
+import { randomBytes, randomInt, randomUUID, createCipheriv, createDecipheriv, createHmac } from "node:crypto";
 
 export function openAccounts(dir) {
   const file = join(dir, "accounts.sqlite");
@@ -11,7 +11,7 @@ export function openAccounts(dir) {
     "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON",
   );
   const version = db.prepare("PRAGMA user_version").get().user_version;
-  if (version > 3) throw Error("账号库版本过高");
+  if (version > 4) throw Error("账号库版本过高");
   const keyPath = join(dir, "model.key");
   if (!existsSync(keyPath) && version < 3)
     writeFileSync(keyPath, randomBytes(32), { flag: "wx", mode: 0o600 });
@@ -105,6 +105,65 @@ export function openAccounts(dir) {
     }
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
   }
+  if (version < 4) {
+    db.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE registration_invites (
+        id TEXT PRIMARY KEY, digest BLOB UNIQUE NOT NULL, createdAt INTEGER NOT NULL,
+        usedAt INTEGER, name TEXT, revokedAt INTEGER,
+        CHECK ((usedAt IS NULL) = (name IS NULL)),
+        CHECK (usedAt IS NULL OR revokedAt IS NULL)
+      ) STRICT;
+      PRAGMA user_version=4;
+      COMMIT;
+    `);
+  }
+
+  // A keyed index keeps six-digit codes out of storage and preserves the
+  // uniqueness constraint even when the player is later deleted.
+  const inviteKey = createHmac("sha256", master)
+    .update("PocketLab/registration-invites/v1").digest();
+  const inviteDigest = code => createHmac("sha256", inviteKey).update(code).digest();
+  function issueInvite() {
+    const insert = db.prepare(`
+      INSERT INTO registration_invites(id,digest,createdAt) VALUES(?,?,?)
+      ON CONFLICT(digest) DO NOTHING
+    `);
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const code = String(randomInt(1_000_000)).padStart(6, "0");
+      const id = randomUUID();
+      if (insert.run(id, inviteDigest(code), Date.now()).changes)
+        return { id, code };
+    }
+    return null;
+  }
+  function register(id, name, salt, hash, now, code) {
+    if (typeof code !== "string" || !/^\d{6}$/.test(code)) return "invalid";
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const claimed = db.prepare(`
+        UPDATE registration_invites SET usedAt=?, name=?
+        WHERE digest=? AND usedAt IS NULL AND revokedAt IS NULL
+      `).run(now, name, inviteDigest(code));
+      if (!claimed.changes) {
+        db.exec("ROLLBACK");
+        return "invalid";
+      }
+      const created = db.prepare(`
+        INSERT INTO users VALUES(?,?,?,?,'active',?,?) ON CONFLICT(name) DO NOTHING
+      `).run(id, name, salt, hash, now, now);
+      if (!created.changes) {
+        db.exec("ROLLBACK");
+        return "duplicate";
+      }
+      db.exec("COMMIT");
+      return "created";
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   return {
     close: () => db.close(),
     admin: () => db.prepare("SELECT salt,hash FROM administrator").get(),
@@ -123,10 +182,15 @@ export function openAccounts(dir) {
         .all(),
     player: (id) => db.prepare("SELECT * FROM users WHERE id=?").get(id),
     byName: (name) => db.prepare("SELECT * FROM users WHERE name=?").get(name),
-    register: (id, name, salt, hash, now) =>
-      db
-        .prepare("INSERT INTO users VALUES(?,?,?,?,'active',?,?)")
-        .run(id, name, salt, hash, now, now),
+    issueInvite,
+    register,
+    invites: () => db.prepare(`
+      SELECT id,createdAt,usedAt,name,revokedAt FROM registration_invites ORDER BY rowid DESC
+    `).all(),
+    revokeInvite: id => db.prepare(`
+      UPDATE registration_invites SET revokedAt=?
+      WHERE id=? AND usedAt IS NULL AND revokedAt IS NULL
+    `).run(Date.now(), id).changes === 1,
     reset: (id, salt, hash) =>
       db
         .prepare("UPDATE users SET salt=?,hash=? WHERE id=?")

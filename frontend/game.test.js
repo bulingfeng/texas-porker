@@ -65,3 +65,47 @@ test("REQ-016 短盲不透支、自动发完公共牌，边池分层及未跟注
   );
   assert.equal(g.net, 100);
 });
+
+test("REQ-033 三档普通手：单挑与多人局按档扣盲，翻牌后每轮重置最小下注", () => {
+  for (const bigBlind of [20, 100, 200]) {
+    for (const seats of [[null, null, 1, null, null], [1, 2, 1, 0, 1]]) {
+      const headsUp = seats[0] == null;
+      let g = start(1, seats, false, undefined, undefined, bigBlind);
+      assert.deepEqual([g.sb, g.bb, g.turn], headsUp ? [0, 3, 0] : [1, 2, 3]);
+      assert.equal(g.p[g.sb].money, 2000 - bigBlind / 2);
+      assert.equal(g.p[g.bb].money, 2000 - bigBlind);
+      assert.equal(pot(g), 1.5 * bigBlind);
+      assert.equal(g.high, bigBlind);
+      assert.equal(g.high + g.min, 2 * bigBlind);
+      while (!g.result) {
+        if (g.street > 0) assert.deepEqual([g.high, g.min], [0, bigBlind]);
+        g = act(g, g.high);
+      }
+      assert.equal(pot(g), bigBlind * (headsUp ? 2 : 6));
+      assert.equal(g.p.reduce((n, p) => n + p.money, 0), 12000);
+    }
+  }
+});
+
+test("REQ-033 三档短盲、短额全下、分层底池及总余额", () => {
+  for (const b of [20, 100, 200]) {
+    const headsUp = [1, null, null, null, null];
+    for (const stacks of [[b / 2 - 1, 2000], [2000, b / 2 - 1], [b / 2 - 1, b - 1]]) {
+      const hand = start(1, headsUp, false, stacks, undefined, b);
+      assert.ok(hand.result);
+      assert.deepEqual(hand.logs.slice(1, 3).map(l => l.b),
+        [Math.min(stacks[0], b / 2), Math.min(stacks[1], b)]);
+      assert.equal(hand.p[0].money + hand.p[1].money, stacks[0] + stacks[1]);
+    }
+    const stacks = [b - 1, 2 * b, 4 * b];
+    let game = start(1, [1, 1, null, null, null], false, stacks, undefined, b);
+    game.payouts = [];
+    for (const amount of [b, 2 * b, 2 * b]) game = act(game, amount);
+    assert.ok(game.result);
+    assert.deepEqual(game.p.slice(0, 3).map(p => p.total), [b - 1, 2 * b, 2 * b]);
+    assert.equal(game.payouts.length, 2);
+    assert.deepEqual(game.payouts.map(layer => Object.values(layer.credits).reduce((a,v) => a + v, 0)),
+      [3 * (b - 1), 2 * (b + 1)]);
+    assert.equal(game.p.slice(0, 3).reduce((n,p) => n + p.money, 0), 7 * b - 1);
+  }
+});

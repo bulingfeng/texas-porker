@@ -1,7 +1,16 @@
 import React, { useState as state, useEffect as effect, useRef } from "react";
+import { useTableFullscreen } from "./useTableFullscreen.js";
+import "./fullscreen.css";
+import { useTableSound } from "./useTableSound.js";
+import { settlement, settlementSteps } from "./settlement.js";
+import { PositionTags, SettlementBar, SettlementDetails } from "./Settlement.jsx";
+import { Dealer, useDealer } from "./Dealer.jsx";
+import { BlindPicker, blindLabel } from "./BlindPicker.jsx";
 import Access from "./Access.jsx";
 import { createRoot } from "react-dom/client";
 import {
+  Volume2,
+  VolumeX,
   Spade,
   Bot,
   Users,
@@ -33,8 +42,6 @@ import {
   rounds,
   labels,
   start,
-  act,
-  bot,
   type,
   pot,
   rank,
@@ -255,8 +262,21 @@ import {
   SessionTotal,
   HandResult,
 } from "./Room";
-function ModePicker({ onSelect, leave }) {
+async function trainingRequest(data, signal) {
+  const response = await fetch("/api/training", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+  });
+  if (!response.ok) throw Error();
+  return response.json();
+}
+
+function ModePicker({ onSelect, leave, begin, unlock }) {
   const [checking, setChecking] = state(false);
+  const [selecting, setSelecting] = state(false);
+  const [bigBlind, setBigBlind] = state(20);
   const [error, setError] = state("");
   const request = useRef(null);
   effect(() => () => request.current?.abort(), []);
@@ -266,6 +286,7 @@ function ModePicker({ onSelect, leave }) {
   }
   async function train() {
     if (checking) return;
+    unlock();
     const controller = new AbortController();
     request.current = controller;
     setError("");
@@ -282,11 +303,26 @@ function ModePicker({ onSelect, leave }) {
       const { configured } = await response.json();
       if (controller.signal.aborted) return;
       if (typeof configured !== "boolean") throw Error();
-      if (configured) onSelect("");
+      if (configured) setSelecting(true);
       else setError("请先在管理后台的「模型设置」中配置模型 API。");
     } catch {
       if (!controller.signal.aborted)
         setError("暂时无法检查模型配置，请检查网络后重试。");
+    } finally {
+      if (!controller.signal.aborted) setChecking(false);
+    }
+  }
+  async function startTable() {
+    if (checking) return;
+    unlock();
+    const controller = new AbortController();
+    request.current = controller;
+    setChecking(true);
+    setError("");
+    try {
+      await begin(controller.signal, bigBlind);
+    } catch {
+      if (!controller.signal.aborted) setError("无法开桌，请检查网络及模型配置后重试。");
     } finally {
       if (!controller.signal.aborted) setChecking(false);
     }
@@ -305,46 +341,65 @@ function ModePicker({ onSelect, leave }) {
           </span>
           PocketLab
         </div>
-        <h1 id="mode-title">选择玩法</h1>
-        <button className="mode-option" disabled={checking} onClick={train}>
-          <span>
-            <Bot />
-          </span>
-          <div>
-            和机器人玩
-            <small>
-              {checking ? "正在检查模型配置…" : "进入训练桌，随时练习"}
-            </small>
-          </div>
-          <ChevronRight />
-        </button>
-        {error && <div role="alert">{error}</div>}
-        <button
-          className="mode-option friends"
-          onClick={() => choose("好友房间")}
-        >
-          <span>
-            <Users />
-          </span>
-          <div>
-            真人玩<small>创建或加入房间，和亲友一起玩</small>
-          </div>
-          <ChevronRight />
-        </button>
-        <button className="mode-option course-entry" onClick={() => choose("新手课程")}>
-          <span><GraduationCap /></span>
-          <div>新手学打牌<small>认清大小盲，试打一手，学会算积分</small></div>
-          <ChevronRight />
-        </button>
-        <button
-          className="switch-account"
-          onClick={() => {
-            request.current?.abort();
-            leave();
-          }}
-        >
-          退出登录
-        </button>
+        {selecting ? (
+          <>
+            <h1 id="mode-title">设置训练桌</h1>
+            <BlindPicker value={bigBlind} onChange={setBigBlind} disabled={checking} />
+            <p className="training-cost">首手从翻牌示例开始，机器人行动可能产生模型费用。</p>
+            {error && <div role="alert">{error}</div>}
+            <button className="primary start-training" disabled={checking} onClick={startTable}>
+              {checking ? "正在开桌…" : "开始训练"} <ArrowRight />
+            </button>
+            <button className="switch-account" disabled={checking} onClick={() => {
+              setSelecting(false);
+              setBigBlind(20);
+              setError("");
+            }}>返回选择玩法</button>
+          </>
+        ) : (
+          <>
+            <h1 id="mode-title">选择玩法</h1>
+            <button className="mode-option" disabled={checking} onClick={train}>
+              <span>
+                <Bot />
+              </span>
+              <div>
+                和机器人玩
+                <small>
+                  {checking ? "正在检查模型配置…" : "每次机器人行动会调用模型，可能产生费用"}
+                </small>
+              </div>
+              <ChevronRight />
+            </button>
+            {error && <div role="alert">{error}</div>}
+            <button
+              className="mode-option friends"
+              onClick={() => choose("好友房间")}
+            >
+              <span>
+                <Users />
+              </span>
+              <div>
+                真人玩<small>创建或加入房间，和亲友一起玩</small>
+              </div>
+              <ChevronRight />
+            </button>
+            <button className="mode-option course-entry" onClick={() => choose("新手课程")}>
+              <span><GraduationCap /></span>
+              <div>新手学打牌<small>认清大小盲，试打一手，学会算积分</small></div>
+              <ChevronRight />
+            </button>
+            <button
+              className="switch-account"
+              onClick={() => {
+                request.current?.abort();
+                leave();
+              }}
+            >
+              退出登录
+            </button>
+          </>
+        )}
       </section>
     </div>
   );
@@ -353,7 +408,7 @@ function ModePicker({ onSelect, leave }) {
 function App({ user, leave }) {
   const handsKey = "pocketHands:" + user.id;
   const [profile, setProfile] = state(() => loadProfile(user));
-  const editProfile = () => M(user.guest ? "房间成员" : "编辑个人资料");
+  const editProfile = () => M("编辑个人资料");
   let [history, H] = state(() => JSON.parse(localStorage[handsKey] || "[]")),
     [config, C] = state([1, 1, 1, 1, 1]),
     [localGame, G] = state(() =>
@@ -368,7 +423,6 @@ function App({ user, leave }) {
     [draft, D] = state(config),
     [localPaused, U] = state(false),
     [amount, A] = state(null),
-    [focus, F] = state(false),
     [review, R] = state(null);
   const live = useRoom(
     () => {
@@ -377,11 +431,10 @@ function App({ user, leave }) {
       A(null);
     },
     () => {
-      M(user.guest ? "" : "选择玩法");
+      M("选择玩法");
       P(0);
       A(null);
     },
-    user.guest,
   );
   const { room, send } = live;
   const closeModal = () => {
@@ -396,10 +449,11 @@ function App({ user, leave }) {
   const paused = room ? room.paused : localPaused;
   const lobby = room && modal === "房间成员";
   const previewRoom = !room && modal === "好友房间";
+  const screen = useTableFullscreen(!page && (room ? !!room.game :
+    !!localGame.revision && !["选择玩法", "新手课程", "好友房间"].includes(modal)));
   const togglePause = () => (room ? send("pause") : U(!paused));
   const saved = useRef("");
   effect(() => {
-    if (user.guest) return;
     if (!room?.game) {
       saved.current = "";
       return;
@@ -427,7 +481,8 @@ function App({ user, leave }) {
     max = p.bet + p.money,
     min = Math.min(max, g.high + g.min),
     input = amount ?? String(min),
-    locked = max <= g.high || p.done,
+    locked = max <= g.high || p.done ||
+      (!room && !g.p.slice(1).some((x) => !x.out && x.money)),
     warning = !/^\d+$/.test(input)
       ? "请输入整数"
       : +input < min
@@ -441,14 +496,80 @@ function App({ user, leave }) {
     my = g.turn === 0,
     cost = Math.min(p.money, g.high - p.bet),
     done = !!g.result;
+  const pending = useRef(null);
+  const [busy, setBusy] = state(false);
+  const [fast, setFast] = state(false);
+  const [failed, setFailed] = state(null);
+  const [steps, setSteps] = state([]);
+  const result = React.useMemo(() => !room && g.result && g.payouts
+    ? settlement(g) : null, [room, g]);
+  const frame = result && steps[0];
+  const paid = !!result && (!frame || !!frame.paid);
+  const visible = !room && !page && !modal && !paused && !!g.revision;
+  const sound = useTableSound(g, visible, fast, paid);
+  const board = frame ? g.board.slice(0, frame.size) : g.board;
+  const arena = useDealer({
+    table: room ? (room.game ? room.code : null) : "training",
+    id: g.id,
+    sb: g.sb,
+    seats: g.p.flatMap((seat, i) => !i || seat.level != null ? [i] : []),
+    board: board.length,
+    demo: !!g.demo,
+    finished: done,
+    skip: !!(page || modal || paused || (!room && (fast || paid || !g.revision)) ||
+      (room && !room.game)),
+  });
+  effect(() => {
+    if (!frame || !visible) return;
+    const timer = setTimeout(() => setSteps(prev => prev.slice(1)), frame.duration);
+    return () => clearTimeout(timer);
+  }, [frame, visible]);
+  effect(() => () => pending.current?.abort(), []);
+
+  async function begin(signal, bigBlind) {
+    const seats = [1, 1, 1, 1, 1];
+    const hand = await trainingRequest({
+      cmd: "start", id: (history[0]?.id || 0) + 1, seats, demo: true, bigBlind,
+    }, signal);
+    if (!signal.aborted) openHand(hand, seats);
+  }
+  function openHand(hand, seats) {
+    G(hand);
+    C(seats);
+    A(null);
+    U(false);
+    setFailed(null);
+    setFast(false);
+    setSteps([]);
+    M("");
+  }
+  async function submit(data) {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setFailed(null);
+    try {
+      const hand = await trainingRequest(data, controller.signal);
+      if (controller.signal.aborted) return;
+      if (data.cmd === "start") openHand(hand, data.seats);
+      else commit(hand);
+    } catch {
+      if (!controller.signal.aborted) setFailed(data);
+    } finally {
+      pending.current = null;
+      setBusy(false);
+    }
+  }
   function move(a) {
     if (room) return send("move", a);
-    commit(act(g, a));
+    submit({ cmd: "move", revision: g.revision, action: a });
   }
   function commit(n) {
     G(n);
     A(null);
     if (n.result) {
+      setSteps(fast ? [] : settlementSteps(g.board.length, n));
       const current = JSON.parse(localStorage[handsKey] || "[]");
       let h = [
         {
@@ -464,17 +585,14 @@ function App({ user, leave }) {
     }
   }
   effect(() => {
-    if (!user.guest && !room && !done && !my && !modal && !page && !paused) {
-      let timer = setTimeout(() => move(bot(g)), p.out ? 270 : 850);
+    if (g.revision && !room && !done && !my && !modal &&
+        !page && !paused && !busy && !failed) {
+      const timer = setTimeout(() => move(), fast ? 0 : p.out ? 270 : 500);
       return () => clearTimeout(timer);
     }
-  }, [g, modal, page, paused, room]);
+  }, [g, modal, page, paused, room, busy, failed, fast]);
   function reset(seats = config) {
-    G(start(Math.max(g.id, history[0]?.id || 0) + 1, seats));
-    C(seats);
-    A(null);
-    U(false);
-    M("");
+    submit({ cmd: "start", id: Math.max(g.id, history[0]?.id || 0) + 1, seats, demo: false });
   }
   function settings(i) {
     if (room) return M("房间成员");
@@ -493,25 +611,11 @@ function App({ user, leave }) {
         ) + "%"
       : "—";
   if (modal === "选择玩法" && !room)
-    return <ModePicker onSelect={M} leave={leave} />;
-  if (modal === "新手课程" && !room && !user.guest)
+    return <ModePicker unlock={sound.unlock} begin={begin} onSelect={M} leave={leave} />;
+  if (modal === "新手课程" && !room)
     return <article><Course key={user.id} user={user} Cards={Cards} standalone play={() => M("选择玩法")} /></article>;
-  if (user.guest && !room) {
-    return (
-      <div className="gate">
-        <section className="dialog guest-room">
-          <h3>
-            好友房间
-            <div className="spacer" />
-            <button onClick={leave}>返回登录</button>
-          </h3>
-          <Join live={live} profile={profile} guest={user.guest} />
-        </section>
-      </div>
-    );
-  }
   return (
-    <>
+    <div ref={screen.ref} className={screen.fullscreen ? "table-screen" : undefined}>
       <header inert={previewRoom}>
         <nav>
           <div className="brand">
@@ -521,7 +625,7 @@ function App({ user, leave }) {
             PocketLab <small className="release">v{version}</small>
           </div>
           <div className="nav-pages">
-            {(user.guest ? ["牌桌"] : ["牌桌", "数据分析", "课程教学"]).map(
+            {["牌桌", "数据分析", "课程教学"].map(
               (s, i) => {
                 let Icon = [Layers, ChartNoAxesCombined, GraduationCap][i];
                 return (
@@ -550,9 +654,7 @@ function App({ user, leave }) {
             >
               <Avatar i={profile.avatar} />
               <span>
-                {user.guest
-                  ? room.members.find((m) => m.me)?.name
-                  : profile.name}
+                {profile.name}
               </span>
               <ChevronDown />
             </button>
@@ -563,6 +665,13 @@ function App({ user, leave }) {
         <button className="turn-alert" onClick={() => P(0)}>
           好友桌轮到你了 · 返回牌桌 <ArrowRight />
         </button>
+      )}
+      {screen.notice && <div className="screen-notice" role="status">{screen.notice}</div>}
+      {visible && sound.blocked && !sound.muted && (
+        <div className="online-error" role="status">浏览器未开启声音，点击音量按钮重试。</div>
+      )}
+      {!room && g.fallback && !modal && !page && (
+        <div className="online-error" role="status">本手部分模型请求失败，相关机器人已自动过牌或弃牌。</div>
       )}
       {live.error && !modal && (
         <div className="online-error" onClick={() => live.setError("")}>
@@ -579,7 +688,7 @@ function App({ user, leave }) {
           invite={() => M("房间成员")}
         />
       ) : !page ? (
-        <main className={focus ? "focus" : ""}>
+        <main className={screen.focus ? "focus" : ""}>
           <section className="game">
             <div className="toolbar">
               <b>
@@ -587,7 +696,7 @@ function App({ user, leave }) {
               </b>
               <span className="blind">
                 <Coins />
-                盲注 10 / 20
+                盲注 {blindLabel(g.bigBlind)}
               </span>
               <span>
                 第 {g.id} 手{g.demo ? " · 示例" : ""}
@@ -604,6 +713,13 @@ function App({ user, leave }) {
                   <span>邀请好友</span>
                 </button>
               )}
+              {!room && (
+                <button className="table-audio" onClick={sound.toggle}
+                  aria-pressed={!sound.muted && !sound.blocked}
+                  title={sound.muted || sound.blocked ? "开启音效" : "关闭音效"}>
+                  {sound.muted || sound.blocked ? <VolumeX /> : <Volume2 />}
+                </button>
+              )}
               <Players
                 game={g}
                 room={room}
@@ -616,17 +732,12 @@ function App({ user, leave }) {
                   {paused ? <Play /> : <Pause />}
                 </button>
               )}
-              <button title="切换专注模式" onClick={() => F(!focus)}>
-                {focus ? <Shrink /> : <Expand />}
+              <button title={screen.title} aria-label={screen.title} onClick={screen.toggle}>
+                {screen.focus ? <Shrink /> : <Expand />}
               </button>
             </div>
-            <div className="arena" key={g.id}>
-              <img
-                src="/dealer.png"
-                className="dealer"
-                alt="荷官"
-                draggable="false"
-              />
+            <div ref={arena} className={"arena playing-table" + (result && g.show && (!frame || frame.reveal) ? " showdown" : "")} key={g.id}>
+              <Dealer prepare={g.demo && g.street === 1 && !fast && !done} />
               <div className="felt">
                 <div className="center">
                   <div className="pot">
@@ -635,11 +746,11 @@ function App({ user, leave }) {
                       <i />
                       <i />
                     </span>
-                    底池 <b>{fmt(pot(g))}</b>
+                    {paid ? "已分配" : "底池"} <b>{fmt(pot(g))}</b>
                   </div>
                   <div className="board">
                     <Cards
-                      cards={Array.from({ length: 5 }, (_, i) => g.board[i])}
+                      cards={Array.from({ length: 5 }, (_, i) => board[i])}
                     />
                   </div>
                   <div className="round">
@@ -648,7 +759,7 @@ function App({ user, leave }) {
                       : done
                         ? room
                           ? g.result
-                          : displayResult(g.result, profile)
+                          : frame?.title || (g.show ? "摊牌结束" : "弃牌获胜")
                         : g.street
                           ? rounds[g.street] + "圈"
                           : "翻牌前"}
@@ -671,17 +782,17 @@ function App({ user, leave }) {
                       "seat s" +
                       i +
                       (x.out ? " folded" : "") +
-                      (g.turn === i ? " active" : "")
+                      (g.turn === i ? " active" : "") +
+                      (paid && result.seats[i].award ? " awarded" : "")
                     }
                   >
                     <div
                       className="hand"
                       onClick={!i ? () => M("我的手牌") : undefined}
-                      style={{ "--order": (i - g.dealer + 5) % 6 }}
                     >
                       <Cards
                         cards={
-                          !i || (g.show && !x.out) ? x.cards : ["back", "back"]
+                          !i || (g.show && !x.out && (!frame || frame.reveal)) ? x.cards : ["back", "back"]
                         }
                       />
                     </div>
@@ -705,18 +816,26 @@ function App({ user, leave }) {
                             </small>
                           )}
                         </b>
-                        <span>{fmt(x.money)}</span>
+                        <span>{fmt(frame && !paid ? x.startingMoney - x.total : x.money)}</span>
                       </div>
-                      {i === g.dealer && <u>D</u>}
                     </button>
-                    {i === 0 ? (
+                    <PositionTags game={g} seat={i} />
+                    {frame?.paid && result.seats[i].award > 0 && (
+                      <div className="chip-flight" aria-hidden="true" />
+                    )}
+                    {result && (!frame || frame.reveal) && !x.out ? (
+                      <div className={i === 0 ? "strength" : "last"}>
+                        {result.seats[i].hand || "直接获胜"}
+                        {paid && result.seats[i].award > 0 && " +" + fmt(result.seats[i].award)}
+                      </div>
+                    ) : i === 0 ? (
                       <div className="strength">
                         {x.out
                           ? "已弃牌"
-                          : labels[type([...x.cards, ...g.board])]}
+                          : labels[type([...x.cards, ...board])]}
                       </div>
                     ) : (
-                      x.last && (
+                      x.last && !["小盲", "大盲"].includes(x.last) && (
                         <div className="last">
                           {x.last}
                           {x.bet ? " " + x.bet : ""}
@@ -728,19 +847,22 @@ function App({ user, leave }) {
               )}
             </div>
             <div className={done && room ? "actions room-result" : "actions"}>
-              {done && room ? (
+              {!room && failed ? (
+                <>
+                  <b>训练请求失败，请检查网络或模型设置</b>
+                  <button onClick={() => submit(failed)}>重试</button>
+                  <button onClick={() => reset()}>重新开桌</button>
+                </>
+              ) : done && room ? (
                 <HandResult
                   openPoints={() => M("我的积分")}
                   live={live}
                   invite={() => M("房间成员")}
                 />
-              ) : done ? (
-                <>
-                  <b>{displayResult(g.result, profile)}</b>
-                  <button className="primary" onClick={() => reset()}>
-                    下一手 <ArrowRight />
-                  </button>
-                </>
+              ) : result && !(frame && paused) ? (
+                <SettlementBar game={g} result={result} frame={frame}
+                  skip={() => setSteps([])} details={() => M("结算明细")}
+                  next={() => reset()} busy={busy} />
               ) : paused ? (
                 <button className="primary" onClick={togglePause}>
                   继续牌局 <Play />
@@ -750,13 +872,10 @@ function App({ user, leave }) {
                   <b>{g.p[g.turn].name} 正在思考…</b>
                   {p.out && !room && (
                     <button
-                      onClick={() => {
-                        let n = g;
-                        while (!n.result) n = act(n, bot(n));
-                        commit(n);
-                      }}
+                      disabled={fast}
+                      onClick={() => setFast(true)}
                     >
-                      快速结算
+                      {fast ? "正在快速结算…" : "快速结算"}
                     </button>
                   )}
                 </>
@@ -790,7 +909,7 @@ function App({ user, leave }) {
                       <button
                         aria-label="减少加注"
                         disabled={locked || (!warning && raise === min)}
-                        onClick={() => setRaise(raise - 10)}
+                        onClick={() => setRaise(raise - g.bigBlind / 2)}
                       >
                         <Minus />
                       </button>
@@ -807,7 +926,7 @@ function App({ user, leave }) {
                       <button
                         aria-label="增加加注"
                         disabled={locked || (!warning && raise === max)}
-                        onClick={() => setRaise(raise + 10)}
+                        onClick={() => setRaise(raise + g.bigBlind / 2)}
                       >
                         <Plus />
                       </button>
@@ -834,15 +953,15 @@ function App({ user, leave }) {
                       </label>
                     </div>
                   </div>
-                  <button className="fold" onClick={() => move(-1)}>
+                  <button className="fold" disabled={busy} onClick={() => move(-1)}>
                     弃牌
                   </button>
-                  <button className="call" onClick={() => move(g.high)}>
+                  <button className="call" disabled={busy} onClick={() => move(room ? g.high : Math.min(max, g.high))}>
                     {cost ? "跟注 " + fmt(cost) : "过牌"}
                   </button>
                   <button
                     className="primary"
-                    disabled={locked || !!warning}
+                    disabled={busy || locked || !!warning}
                     onClick={() => move(raise)}
                     aria-live="polite"
                     data-invalid={!!warning}
@@ -871,19 +990,19 @@ function App({ user, leave }) {
                   {done ? "已结束" : paused ? "暂停" : "实时"}
                 </span>
               </h3>
-              <Log profile={profile} g={g} />
+              <Log profile={profile} g={frame && !paid ? {
+                ...g, logs: g.logs.filter(l => l.r !== 4 && (!l.cards || l.cards.length <= board.length)),
+              } : g} />
             </div>
             <div className="coach">
               <h3>
                 <Lightbulb />
                 AI 教练
               </h3>
-              <p>{advice(g)}</p>
-              {!user.guest && (
-                <button onClick={() => P(1)}>
-                  查看数据分析 <ChevronRight />
-                </button>
-              )}
+              <p>{frame ? frame.title : advice(g)}</p>
+              <button onClick={() => P(1)}>
+                查看数据分析 <ChevronRight />
+              </button>
             </div>
           </aside>
         </main>
@@ -963,7 +1082,7 @@ function App({ user, leave }) {
             ) : modal === "我的积分" && room ? (
               <PointDetails live={live} close={closeModal} />
             ) : modal === "好友房间" ? (
-              <Join live={live} profile={profile} guest={user.guest} />
+              <Join live={live} profile={profile} />
             ) : modal === "编辑个人资料" ? (
               <Profile
                 user={user}
@@ -975,7 +1094,7 @@ function App({ user, leave }) {
               />
             ) : modal.includes("设置") ? (
               <>
-                <p>6 人桌 · 每人 2,000 筹码 · 盲注 10 / 20</p>
+                <p>6 人桌 · 每人 2,000 筹码 · 盲注 {blindLabel(g.bigBlind)}</p>
                 {draft.map((x, j) => (
                   <div className="option" key={j}>
                     <Avatar i={j + 1} />
@@ -998,23 +1117,31 @@ function App({ user, leave }) {
                     ))}
                   </div>
                 ))}
-                <p>重新开训练桌会放弃未完成的牌局。</p>
+                {failed && <p role="alert">训练请求失败，请检查网络或模型设置后重试。</p>}
+                <p>重新开桌会放弃当前手牌，沿用本桌盲注。要更换盲注，请结束训练后重新选择。</p>
                 <button
                   className="primary"
-                  disabled={draft.every((x) => x == null)}
+                  disabled={busy || draft.every((x) => x == null)}
                   onClick={() => reset(draft)}
                 >
                   <RotateCcw />
                   重新开桌
                 </button>
+                <button className="change-training" disabled={busy} onClick={() => {
+                  P(0);
+                  M("选择玩法");
+                }}>结束训练，重新选择玩法和盲注</button>
               </>
+            ) : modal === "结算明细" && result ? (
+              <SettlementDetails game={g} result={result} />
             ) : modal === "我的手牌" ? (
               <>
                 <Cards cards={p.cards} />
-                <p>{advice(g)}</p>
+                <p>{frame ? frame.title : advice(g)}</p>
               </>
             ) : (
               <>
+                <p>小盲 / 大盲　{blindLabel(review.bigBlind)}</p>
                 <Cards cards={review.p[0].cards} />
                 <p>{advice(review)}</p>
                 <Log profile={profile} g={review} />
@@ -1023,7 +1150,7 @@ function App({ user, leave }) {
           </section>
         </div>
       )}
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")).render(<Access App={App} />);

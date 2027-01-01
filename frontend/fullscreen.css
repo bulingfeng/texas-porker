@@ -1,0 +1,41 @@
+/* Keep overlays and connection notices in the browser's fullscreen layer. */
+.table-screen {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background: var(--color-canvas);
+}
+.table-screen > header {
+  display: none;
+}
+.table-screen > main.focus {
+  flex: 1 0 auto;
+  width: 100%;
+  height: auto;
+  margin: 0;
+}
+.table-screen > main.focus > .game {
+  height: auto;
+  min-height: 615px;
+  border: 0;
+  border-radius: 0;
+}
+.table-screen .game > .toolbar,
+.table-screen .game > .actions {
+  flex-shrink: 0;
+}
+.screen-notice {
+  text-align: center;
+  color: #164379;
+  background: #e0eeff;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+@media (max-height: 650px) and (min-width: 761px) {
+  .table-screen > main.focus > .game { min-height: 535px; }
+  .table-screen .game > .arena { min-height: 380px; }
+  .table-screen .game > .toolbar { height: 48px; }
+  .table-screen .game > .actions { margin: 6px; padding: 8px; height: 94px; }
+}

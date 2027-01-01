@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { WebSocket } from "ws";
 
 test(
-  "REQ-027 注册、模型、重置、禁玩、会话和访客权限",
+  "REQ-031 邀请注册、模型、重置、禁玩与匿名拦截",
   { timeout: 15000 },
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "pocketlab-"));
@@ -82,11 +82,22 @@ test(
       (await call("login", { name: "旧用户1", password: reset.password })).id,
       "id1",
     );
-    const info = { name: "Alice", password: " synthetic " };
+    const invite = await manage("invite", {});
+    assert.match(invite.code, /^\d{6}$/);
+    assert.equal((await manage("state")).users.length, old.users.length);
+    const info = { name: "Alice", password: " synthetic ", inviteCode: invite.code };
     for (const name of ["", "abc123", "a ", "超", "abcdefghijklmn"])
       await call("register", { ...info, name }, "", 400);
     await call("register", { ...info, password: "  " }, "", 400);
     const { id, cookie: a } = await call("register", info);
+    await call("register", info, "", 400);
+    const used = (await manage("state")).invites[0];
+    assert.equal(used.id, invite.id);
+    assert.equal(used.name, info.name);
+    assert.ok(used.usedAt);
+    assert.deepEqual(Object.keys(used).sort(), ["createdAt","id","name","revokedAt","usedAt"]);
+    await call("admin/revoke-invite", { id: invite.id }, admin, 409);
+    info.inviteCode = (await manage("invite", {})).code;
     await call("register", info, "", 409);
     const b = (await call("register", { ...info, name: "alice" })).cookie;
     await call("admin/state", undefined, a, 401);
@@ -106,11 +117,19 @@ test(
       await once(socket, "open");
       return socket;
     };
-    const guest = (await call("guest", {})).cookie;
-    const visitor = await connect(guest);
-    visitor.send(JSON.stringify({ cmd: "create", profile: { name: "Guest" } }));
-    assert.match(JSON.parse((await once(visitor, "message"))[0]).error, /登录/);
-    visitor.close();
+    await call("guest", {}, "", 404);
+    await call("admin/invite", {}, a, 401);
+    await call("admin/revoke-invite", {id:invite.id}, a, 401);
+    const hand = { cmd: "start", seats: [1, 1, 1, 1, 1], demo: true, id: 1 };
+    for (const token of ["", "pl2Player=old-guest", admin, admin.replace("pl2Admin", "pl2Player")]) {
+      await call("training", hand, token, 401);
+      await assert.rejects(connect(token), /401/);
+    }
+    const training = await call("training", hand, a);
+    assert.deepEqual(training.p.map(p => p.cards.length), [2, 0, 0, 0, 0, 0]);
+    assert.ok(!("deck" in training));
+    await call("training", { cmd: "move", revision: training.revision, action: 80 }, b, 409);
+    await call("admin/model", { ...model, key: "", url: "https://api.openai.com" }, admin, 400);
     const socket = await connect(a);
     const closed = once(socket, "close");
     const next = await manage("password", { id });
@@ -119,7 +138,12 @@ test(
     await call("login", info, "", 401);
     info.password = next.password;
     const c = (await call("login", info)).cookie;
+    const activeSocket = await connect(c);
+    const disconnected = once(activeSocket, "close");
     await manage("ban", { id, banned: true });
+    await disconnected;
+    await call("training", hand, c, 401);
+    await assert.rejects(connect(c), /401/);
     await call("me", undefined, c, 401);
     await call("me", undefined, b);
     await call("login", info, "", 403);
@@ -127,6 +151,7 @@ test(
     const last = (await call("login", info)).cookie;
     await manage("delete", { id });
     await call("me", undefined, last, 401);
+    await call("register", { ...info, inviteCode: invite.code }, "", 400);
     await call("login", info, "", 401);
     for (let i = 0; i < 10; i++)
       await call("login", { ...info, name: "Missing" }, "", 401);

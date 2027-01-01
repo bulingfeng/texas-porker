@@ -33,6 +33,7 @@
         <small>管理后台</small>
         <nav>
           <a href="#users" data-icon="users">用户管理</a>
+          <a href="#invites" data-icon="invite">邀请用户</a>
           <a href="#model" data-icon="model">模型设置</a>
         </nav>
         <button id="logout" data-icon="logout">退出登录</button>
@@ -102,13 +103,34 @@
             <footer></footer>
           </div>
         </section>
+        <section id="invites" hidden>
+          <div class="title">
+            <h1>邀请用户</h1>
+            <button id="issue" class="primary">生成邀请码</button>
+          </div>
+          <div class="panel">
+            <div class="tools">
+              <div>
+                <h2>邀请记录</h2>
+                <p>每个邀请码只能注册一个账号。六位数字仅在生成时显示，遗失后请撤销并重新生成。</p>
+              </div>
+              <button id="refresh-invites" aria-label="刷新邀请记录" data-icon="refresh"></button>
+            </div>
+            <ul id="invitation-list"></ul>
+            <div class="empty" id="no-invitations">
+              <i data-icon="invite"></i>
+              <h2>还没有发出邀请</h2>
+              <p>点击「生成邀请码」，将六位数字私下发给新玩家。</p>
+            </div>
+          </div>
+        </section>
         <section id="model" hidden>
           <div class="title"><h1>模型设置</h1></div>
           <form class="panel" id="settings">
             <h2 data-icon="model">模型 API</h2>
             <p>
-              可配置 DeepSeek
-              等服务。保存配置不会调用模型，牌桌教练仍使用本地逻辑。
+              支持 DeepSeek、OpenAI 和服务器允许的兼容服务。请填写 HTTPS 地址，切换服务商时重新输入 API Key。
+              保存时不发请求。人机训练中，每次机器人行动都会把该座位的手牌和公开牌局信息发送给模型服务，可能产生费用。
             </p>
             <label
               >API 地址<input
@@ -155,6 +177,17 @@
           <button id="copy" class="primary">复制用户名和密码</button>
         </div>
       </section>
+    </dialog>
+    <dialog id="invitation" aria-labelledby="invite-title">
+      <h2 id="invite-title">注册邀请码</h2>
+      <p id="invite-ref"></p>
+      <input id="new-code" autocomplete="off" aria-label="六位数字邀请码" readonly />
+      <p>仅显示一次。请复制后私下发送给一位玩家，注册成功后自动失效。</p>
+      <p role="status" id="invite-feedback"></p>
+      <div class="actions">
+        <button id="close-invite">关闭</button>
+        <button id="copy-invite" class="primary">复制邀请码</button>
+      </div>
     </dialog>
     <div role="status" id="toast" hidden></div>
   </body>

@@ -1,3 +1,4 @@
+import {issuer} from './invites.mjs'
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
@@ -30,11 +31,13 @@ try {
   p.setDefaultTimeout(5000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
+  const issue = await issuer(origin, data);
   const register = async (name) => {
     await p.goto(origin);
     await p.getByText("立即注册").click();
     await p.getByPlaceholder("例如 Alice").fill(name);
     await p.getByPlaceholder("设置登录密码").fill(randomUUID());
+    await p.getByLabel("注册邀请码").fill(await issue());
     await p.getByText("注册并登录").click();
   };
   const open = () => p.locator(".course-entry").click();

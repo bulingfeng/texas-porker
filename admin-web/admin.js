@@ -1,5 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const icons = {
+  invite: "M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v3m0 3v2m0 3v3",
   users:
     "M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 3.2a4 4 0 0 1 0 7.6M17 15a5 5 0 0 1 5 5v1",
   model:
@@ -29,6 +30,7 @@ const labels = {
   active: "正常",
   banned: "已禁玩",
 };
+const invitation = $("#invitation");
 const dialog = $("dialog"),
   settings = $("#settings"),
   action = $("#action");
@@ -44,6 +46,8 @@ function notify(message) {
 }
 function signedOut() {
   revision++;
+  clearInvitation();
+  $("#invitation-list").replaceChildren();
   dialog.close();
   $("#app").hidden = true;
   $("#login").hidden = false;
@@ -69,7 +73,7 @@ async function api(path, data) {
   return result;
 }
 function route() {
-  const page = location.hash === "#model" ? location.hash.slice(1) : "users";
+  const page = ["#model", "#invites"].includes(location.hash) ? location.hash.slice(1) : "users";
   for (const link of document.querySelectorAll("nav a")) {
     const selected = link.hash === "#" + page;
     link.classList.toggle("selected", selected);
@@ -77,6 +81,7 @@ function route() {
   }
   $("#model").hidden = page !== "model";
   $("#users").hidden = page !== "users";
+  $("#invites").hidden = page !== "invites";
 
   if (!$("#app").hidden && page !== "model")
     load().catch((e) => notify(e.message));
@@ -88,6 +93,7 @@ async function load(full = false) {
   const state = await api("state");
   if (id !== revision) return;
   users = state.users;
+  renderInvites(state.invites);
   if (full) {
     const { url, model, hasKey } = state.model;
     settings.elements.url.value = url || "";
@@ -117,7 +123,7 @@ function dateCell(row, time) {
 function render() {
   const query = $("#query").value.trim().toLowerCase(),
     filter = $("#filter").value;
-  document.querySelectorAll("strong").forEach((el, i) => {
+  document.querySelectorAll("#users .stats strong").forEach((el, i) => {
     el.textContent = i
       ? users.filter((u) => u.status === Object.keys(labels)[i - 1]).length
       : users.length;
@@ -251,6 +257,7 @@ $("#done").onclick = () => dialog.close();
 dialog.onclose = clearResult;
 window.addEventListener("pagehide", () => {
   dialog.close();
+  clearInvitation();
   clearResult();
 });
 dialog.oncancel = (e) => {
@@ -277,7 +284,85 @@ setInterval(() => {
     !document.hidden &&
     !$("#app").hidden &&
     $("#model").hidden &&
-    !dialog.open
+    !dialog.open && !invitation.open
   )
     load().catch((e) => notify(e.message));
 }, 6000);
+
+function renderInvites(records) {
+  const list = $("#invitation-list");
+  list.replaceChildren();
+  $("#no-invitations").hidden = records.length > 0;
+  for (const { id, createdAt, usedAt, revokedAt, name } of records) {
+    const item = document.createElement("li");
+    const ref = document.createElement("div");
+    ref.textContent = "邀请 #" + id.slice(0, 8);
+    const date = document.createElement("p");
+    date.textContent = new Date(createdAt).toLocaleString("zh-CN", { hour12: false });
+    ref.append(date);
+    const state = document.createElement("span");
+    state.className = usedAt ? "active" : revokedAt ? "banned" : "pending";
+    state.textContent = usedAt ? "已使用" : revokedAt ? "已撤销" : "未使用";
+    item.append(ref, state);
+    if (usedAt || revokedAt) {
+      const info = document.createElement("div");
+      info.textContent = usedAt ? name || "账号已删除" : "已失效";
+      const time = document.createElement("p");
+      time.textContent = new Date(usedAt || revokedAt).toLocaleString("zh-CN", { hour12: false });
+      info.append(time);
+      item.append(info);
+    } else {
+      const revoke = document.createElement("button");
+      revoke.textContent = "撤销";
+      revoke.onclick = async () => {
+        if (!confirm("撤销邀请 #" + id.slice(0, 8) + "？撤销后无法再用它注册。")) return;
+        revoke.disabled = true;
+        try {
+          await api("revoke-invite", {id});
+          notify("邀请已撤销");
+        } catch (e) {
+          notify(e.message);
+        } finally {
+          revoke.disabled = false;
+          load().catch(e => notify(e.message));
+        }
+      };
+      item.append(revoke);
+    }
+    list.append(item);
+  }
+}
+function clearInvitation() {
+  $("#new-code").value = "";
+  $("#invite-feedback").textContent = "";
+  invitation.close();
+}
+$("#issue").onclick = async () => {
+  $("#issue").disabled = true;
+  try {
+    const {code, id} = await api("invite", {});
+    if ($("#app").hidden) return;
+    $("#invite-ref").textContent = "邀请 #" + id.slice(0, 8);
+    $("#new-code").value = code;
+    invitation.showModal();
+    $("#copy-invite").focus();
+    await load();
+  } catch (e) {
+    notify(e.message);
+  } finally {
+    $("#issue").disabled = false;
+  }
+};
+$("#copy-invite").onclick = async () => {
+  const input = $("#new-code");
+  try {
+    await navigator.clipboard.writeText(input.value);
+    $("#invite-feedback").textContent = "已复制邀请码";
+  } catch {
+    input.select();
+    $("#invite-feedback").textContent = "无法自动复制，请手动复制选中的数字。";
+  }
+};
+$("#close-invite").onclick = clearInvitation;
+invitation.onclose = clearInvitation;
+$("#refresh-invites").onclick = () => load().catch(e => notify(e.message));

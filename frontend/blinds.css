@@ -1,0 +1,48 @@
+.blind-picker {
+  border: 0;
+  padding: 0;
+  margin: 0 0 20px;
+  min-width: 0;
+}
+.blind-picker legend { font-weight: 650; padding: 0; }
+.blind-picker > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.blind-picker button {
+  height: 44px;
+  font-size: clamp(12px, 3.35vw, 15px);
+  font-weight: 650;
+  white-space: nowrap;
+  border: 1px solid var(--color-border);
+  padding: 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+.blind-picker button[aria-pressed=true] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-selected);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+.blind-picker small, .mode-picker .training-cost {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mode-picker .start-training {
+  width: 100%;
+  margin-top: 16px;
+  height: 48px;
+}
+.waiting-blinds {
+  color: white;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dialog .change-training {
+  margin: 10px auto 0;
+  color: var(--color-primary);
+}

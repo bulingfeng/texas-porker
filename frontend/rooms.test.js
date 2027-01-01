@@ -418,3 +418,41 @@ test("REQ-027 分阶段投入与本手净额、累计盈亏及购买金额分别
   assert.equal(b.view.sessionNet, 165);
   assert.equal(a.view.sessionNet, -165);
 });
+
+test("REQ-033 真人房锁定档位，入座、移交、下一手不能覆盖", t => {
+  const connect = createRooms("http://localhost");
+  for (const bigBlind of [20, 100, 200]) {
+    const a = client(connect), b = client(connect), c = client(connect);
+    for (const player of [a, b, c]) t.after(player.leave);
+    for (const invalid of ["100", 50, 100.5, false, null, [100], {}, 0])
+      assert.throws(() => a.send("create", { bigBlind: invalid }), /盲注/);
+    assert.throws(() => a.send("create", { bigBlind, smallBlind: 1 }), /盲注/);
+    a.send("create", { bigBlind });
+    const { code } = a.view;
+    assert.equal(a.view.bigBlind, bigBlind);
+    assert.throws(() => b.send("join", { code, bigBlind: 20 }), /盲注/);
+    assert.equal(a.view.members.length, 1);
+    b.send("join", { code });
+    assert.equal(b.view.bigBlind, bigBlind);
+    assert.throws(() => b.send("start", { bigBlind: 100 }), /盲注/);
+    a.send("start");
+    const before = a.view;
+    assert.equal(before.game.bigBlind, bigBlind);
+    const move = { amount: bigBlind, hand: before.game.id, step: before.game.logs.length };
+    assert.throws(() => a.send("move", { ...move, bigBlind: 100 }), /盲注/);
+    assert.throws(() => a.move(2 * bigBlind - 1), /下注金额/);
+    assert.equal(a.view, before);
+    a.move(2 * bigBlind);
+    assert.equal(b.view.game.high, 2 * bigBlind);
+    b.move(-1);
+    c.send("join", { code });
+    assert.equal(c.view.bigBlind, bigBlind);
+    a.leave();
+    assert.equal(b.view.host, true);
+    assert.throws(() => b.send("start", { bigBlind: 200 }), /盲注/);
+    b.send("start");
+    assert.equal(c.view.game.bigBlind, bigBlind);
+    assert.equal(c.view.game.high, bigBlind);
+    assert.equal(c.view.game.p[0].money, 2000 - bigBlind / 2);
+  }
+});
